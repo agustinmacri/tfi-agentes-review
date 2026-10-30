@@ -7,7 +7,6 @@ from src.tools.acciones import ACCIONES, IssueRefund, ReshipItems, DraftCustomer
 # Campos comunes que completan todas las acciones.
 COMUNES = {
     "tipo_reclamo": "no_recibido",
-    "amenaza_legal": False,
     "justificacion": "Pedido vencido hace 10 días y sin fecha de entrega.",
 }
 

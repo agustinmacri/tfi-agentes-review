@@ -23,7 +23,6 @@ TipoReclamo = Literal[
 ]
 
 MotivoEscalamiento = Literal[
-    "amenaza_legal",
     "contradiccion_datos",
     "informacion_insuficiente",
     "excede_tope",
@@ -46,9 +45,6 @@ MotivoCierre = Literal[
 class AccionBase(BaseModel):
     tipo_reclamo: TipoReclamo = Field(
         description="Qué reclama el cliente según el texto de la reseña."
-    )
-    amenaza_legal: bool = Field(
-        description="True si el cliente amenaza con acciones legales (ej.: 'vou processar', 'Procon')."
     )
     justificacion: str = Field(
         min_length=20,
