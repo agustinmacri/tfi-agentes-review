@@ -6,7 +6,7 @@
 
 # Días de atraso sobre la fecha estimada a partir de los cuales se admite un reembolso total.
 DIAS_ATRASO_REEMBOLSO = 7
-
+    
 # Monto en reales por encima del cual decide una persona.
 TOPE_REEMBOLSO = 1000.0
 

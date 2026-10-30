@@ -35,3 +35,11 @@ def pago_verificable(pedido: dict) -> bool:
     # Hay pago registrado y es mayor que cero.
     total = pedido["payments"]["total"]
     return total is not None and total > 0
+
+
+def buscar_pedido(contexto: dict, order_id: str) -> dict | None:
+    # Devuelve el pedido del contexto con ese order_id, o None si no está.
+    for pedido in contexto["orders"]:
+        if pedido["order_id"] == order_id:
+            return pedido
+    return None
