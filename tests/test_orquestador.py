@@ -92,3 +92,362 @@ def test_resena_inexistente():
     assert estado_final["accion_propuesta"] is None
     assert estado_final["resultado_validacion"] is None
 
+
+
+def test_validar_politicas_con_contexto_real():
+    from src.context import get_case_context
+    from src.agente.nodos import validar_politicas
+
+    # Recuperamos una reseña real de Olist.
+    contexto = get_case_context(
+        "00397dc753e8c52a2dd4d73a20b88ae7"
+    )
+
+    # Preparamos una propuesta compatible con Pydantic.
+    propuestas = [
+        {
+            "accion": "escalate_to_human",
+            "datos": {
+                "tipo_reclamo": "no_recibido",
+                "justificacion": (
+                    "El pedido estaba demorado y el cliente "
+                    "informa que no lo recibio."
+                ),
+                "motivo": "reclamo_ambiguo",
+                "pendiente_de_verificar": (
+                    "Confirmar el estado actual de la entrega."
+                )
+            }
+        }
+    ]
+
+    estado = {
+        "contexto_caso": contexto,
+        "propuestas": propuestas
+    }
+
+    # Ejecutamos nuestro nodo de políticas.
+    actualizacion = validar_politicas(estado)
+
+    # Comprobamos la decisión devuelta por Agustín.
+    resultados = actualizacion["resultados_validacion"]
+
+    assert len(resultados) == 1
+    assert resultados[0].decision == "permitida"
+    assert resultados[0].ruta == "escalar"
+    assert resultados[0].politica_id == "POL-05"
+
+
+def test_identificar_rutas_politicas():
+    from src.agente.nodos import identificar_rutas_politicas
+    from src.politicas.resultado import permitida, requiere_aprobacion, rechazada
+
+    estado = {
+        "resultados_validacion": [
+            permitida("TEST-01", "Acción permitida"),
+            requiere_aprobacion("TEST-02", "Requiere autorización"),
+            rechazada("TEST-03", "Acción rechazada"),
+            permitida("TEST-04", "Otra acción permitida")
+        ]
+    }
+
+    rutas = identificar_rutas_politicas(estado)
+
+    assert rutas == ["aprobar", "rechazar", "registrar"]
+
+
+def test_asociar_propuestas_resultados():
+    from src.agente.nodos import asociar_propuestas_resultados
+    from src.politicas.resultado import permitida, requiere_aprobacion
+
+    estado = {
+        "propuestas": [
+            {"accion": "issue_refund"},
+            {"accion": "draft_customer_reply"}
+        ],
+        "resultados_validacion": [
+            requiere_aprobacion("POL-01", "Requiere autorización"),
+            permitida("POL-04", "Respuesta permitida")
+        ]
+    }
+
+    asociaciones = asociar_propuestas_resultados(estado)
+
+    assert len(asociaciones) == 2
+    assert asociaciones[0]["propuesta"]["accion"] == "issue_refund"
+    assert asociaciones[0]["resultado"].ruta == "aprobar"
+    assert asociaciones[1]["propuesta"]["accion"] == "draft_customer_reply"
+    assert asociaciones[1]["resultado"].ruta == "registrar"
+
+
+def test_asociar_propuestas_cantidades_distintas():
+    import pytest
+
+    from src.agente.nodos import asociar_propuestas_resultados
+    from src.politicas.resultado import permitida
+
+    estado = {
+        "propuestas": [
+            {"accion": "issue_refund"},
+            {"accion": "draft_customer_reply"}
+        ],
+        "resultados_validacion": [
+            permitida("TEST-01", "Acción permitida")
+        ]
+    }
+
+    with pytest.raises(ValueError, match="cantidad"):
+        asociar_propuestas_resultados(estado)
+
+
+
+
+def test_orquestador_con_politicas_reales():
+    from langgraph.graph import END
+    from src.agente.orquestador import crear_orquestador
+    from src.agente.nodos import validar_politicas
+
+    # Simulamos la salida estructurada de Gemini.
+    def analizador_de_prueba(estado):
+        return {
+            "propuestas": [
+                {
+                    "accion": "escalate_to_human",
+                    "datos": {
+                        "tipo_reclamo": "no_recibido",
+                        "justificacion": (
+                            "El pedido estaba demorado y el cliente "
+                            "informa que no lo recibio."
+                        ),
+                        "motivo": "reclamo_ambiguo",
+                        "pendiente_de_verificar": (
+                            "Confirmar el estado actual de la entrega."
+                        )
+                    }
+                }
+            ]
+        }
+
+    # Esta ruta es temporal: termina después de validar.
+    def finalizar_validacion(estado):
+        return "validacion_completada"
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=analizador_de_prueba,
+        funcion_validacion=validar_politicas,
+        funcion_enrutamiento=finalizar_validacion,
+        mapa_rutas={"validacion_completada": END}
+    )
+
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+        "accion_propuesta": None,
+        "resultado_validacion": None
+    }
+
+    estado_final = agente_prueba.invoke(estado_inicial)
+
+    # Verificamos las propuestas y las políticas.
+    assert len(estado_final["propuestas"]) == 1
+
+    resultado = estado_final["resultados_validacion"][0]
+
+    assert resultado.decision == "permitida"
+    assert resultado.ruta == "escalar"
+    assert resultado.politica_id == "POL-05"
+
+
+def test_orquestador_con_multiples_propuestas():
+    from langgraph.graph import END
+    from src.agente.orquestador import crear_orquestador
+    from src.agente.nodos import (
+        validar_politicas,
+        asociar_propuestas_resultados
+    )
+
+    def analizador_de_prueba(estado):
+        return {
+            "propuestas": [
+                {
+                    "accion": "issue_refund",
+                    "datos": {
+                        "tipo_reclamo": "no_recibido",
+                        "justificacion": (
+                            "El cliente informa que no recibió "
+                            "el pedido y solicita una solución."
+                        ),
+                        "order_id": "543ab3128139efe78bf5e8006ae25087",
+                        "tipo_reembolso": "total",
+                        "item_ids": []
+                    }
+                },
+                {
+                    "accion": "escalate_to_human",
+                    "datos": {
+                        "tipo_reclamo": "no_recibido",
+                        "justificacion": (
+                            "El pedido está demorado y requiere "
+                            "verificar su situación."
+                        ),
+                        "motivo": "reclamo_ambiguo",
+                        "pendiente_de_verificar": (
+                            "Confirmar el estado de la entrega "
+                            "con el transportista."
+                        )
+                    }
+                }
+            ]
+        }
+
+    def finalizar_validacion(estado):
+        return "validacion_completada"
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=analizador_de_prueba,
+        funcion_validacion=validar_politicas,
+        funcion_enrutamiento=finalizar_validacion,
+        mapa_rutas={"validacion_completada": END}
+    )
+
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+        "accion_propuesta": None,
+        "resultado_validacion": None
+    }
+
+    estado_final = agente_prueba.invoke(estado_inicial)
+
+    asociaciones = asociar_propuestas_resultados(estado_final)
+
+    assert len(asociaciones) == 2
+
+    assert asociaciones[0]["propuesta"]["accion"] == "issue_refund"
+    assert asociaciones[0]["resultado"].decision == "rechazada"
+    assert asociaciones[0]["resultado"].ruta == "rechazar"
+    assert asociaciones[0]["resultado"].politica_id == "POL-01.T1"
+
+    assert asociaciones[1]["propuesta"]["accion"] == "escalate_to_human"
+    assert asociaciones[1]["resultado"].decision == "permitida"
+    assert asociaciones[1]["resultado"].ruta == "escalar"
+    assert asociaciones[1]["resultado"].politica_id == "POL-05"
+
+
+
+def test_preparar_despacho_multipropuesta():
+    from src.agente.nodos import preparar_despacho
+    from src.politicas.resultado import Resultado
+
+    estado = {
+        "propuestas": [
+            {"accion": "issue_refund", "datos": {}},
+            {"accion": "escalate_to_human", "datos": {}}
+        ],
+        "resultados_validacion": [
+            Resultado(
+                decision="rechazada",
+                ruta="rechazar",
+                politica_id="POL-01.T1",
+                motivo="Atraso insuficiente"
+            ),
+            Resultado(
+                decision="permitida",
+                ruta="escalar",
+                politica_id="POL-05",
+                motivo="Requiere intervención humana"
+            )
+        ]
+    }
+
+    actualizacion = preparar_despacho(estado)
+    tareas = actualizacion["tareas_despacho"]
+
+    assert len(tareas) == 2
+
+    assert tareas[0]["indice"] == 0
+    assert tareas[0]["propuesta"]["accion"] == "issue_refund"
+    assert tareas[0]["ruta"] == "rechazar"
+    assert tareas[0]["estado"] == "pendiente"
+
+    assert tareas[1]["indice"] == 1
+    assert tareas[1]["propuesta"]["accion"] == "escalate_to_human"
+    assert tareas[1]["ruta"] == "escalar"
+    assert tareas[1]["estado"] == "pendiente"
+
+    assert tareas[0]["resultado"].politica_id == "POL-01.T1"
+    assert tareas[1]["resultado"].politica_id == "POL-05"
+
+
+def test_orquestador_con_despachador():
+    from src.agente.orquestador import crear_orquestador
+    from src.agente.nodos import validar_politicas, preparar_despacho
+
+    def analizador_de_prueba(estado):
+        return {
+            "propuestas": [
+                {
+                    "accion": "issue_refund",
+                    "datos": {
+                        "tipo_reclamo": "no_recibido",
+                        "justificacion": (
+                            "El cliente informa que no recibió "
+                            "el pedido y solicita una solución."
+                        ),
+                        "order_id": "543ab3128139efe78bf5e8006ae25087",
+                        "tipo_reembolso": "total",
+                        "item_ids": []
+                    }
+                },
+                {
+                    "accion": "escalate_to_human",
+                    "datos": {
+                        "tipo_reclamo": "no_recibido",
+                        "justificacion": (
+                            "El pedido está demorado y requiere "
+                            "verificar su situación."
+                        ),
+                        "motivo": "reclamo_ambiguo",
+                        "pendiente_de_verificar": (
+                            "Confirmar el estado de la entrega "
+                            "con el transportista."
+                        )
+                    }
+                }
+            ]
+        }
+
+    def finalizar_validacion(estado):
+        return "validacion_completada"
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=analizador_de_prueba,
+        funcion_validacion=validar_politicas,
+        funcion_enrutamiento=finalizar_validacion,
+        mapa_rutas={
+            "validacion_completada": "preparar_despacho"
+        },
+        funcion_despacho=preparar_despacho
+    )
+
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+        "accion_propuesta": None,
+        "resultado_validacion": None
+    }
+
+    estado_final = agente_prueba.invoke(estado_inicial)
+    tareas = estado_final["tareas_despacho"]
+
+    assert len(tareas) == 2
+
+    assert tareas[0]["propuesta"]["accion"] == "issue_refund"
+    assert tareas[0]["resultado"].decision == "rechazada"
+    assert tareas[0]["ruta"] == "rechazar"
+
+    assert tareas[1]["propuesta"]["accion"] == "escalate_to_human"
+    assert tareas[1]["resultado"].decision == "permitida"
+    assert tareas[1]["ruta"] == "escalar"
+
+    assert all(tarea["estado"] == "pendiente" for tarea in tareas)
