@@ -4,7 +4,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from src.politicas.parametros import LARGO_MAX_RESPUESTA
 
@@ -43,6 +43,7 @@ MotivoCierre = Literal[
 # --- Lo que tienen en común las 6 acciones ---
 
 class AccionBase(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # campo inventado por el LLM → error, no se descarta en silencio
     tipo_reclamo: TipoReclamo = Field(
         description="Qué reclama el cliente según el texto de la reseña."
     )
