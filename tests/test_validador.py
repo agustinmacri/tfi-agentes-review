@@ -80,8 +80,24 @@ def test_respuesta_puede_mencionar_el_reembolso_propuesto_en_el_caso():
     ], contexto_de_prueba())
     assert resultados[1].decision == "permitida"
 
+
 def test_accion_sin_politica_falla(monkeypatch):
     monkeypatch.setitem(ACCIONES, "send_coupon", AccionBase)
     datos = {"tipo_reclamo": "otro", "justificacion": JUSTIFICACION}
     with pytest.raises(ValueError, match="sin política"):
         validar_accion("send_coupon", datos, contexto_de_prueba())
+
+
+def test_reembolso_pendiente_de_informacion_bloquea_el_reenvio():
+    # Sin pago, el reembolso va a una persona; si lo aprueba, el reenvío sería un pago doble.
+    contexto = contexto_de_prueba()
+    contexto["orders"][0]["payments"] = {"total": None, "payments": []}
+    item_2 = {"order_id": "pedido1", "item_ids": [2], "tipo_reclamo": "danado",
+              "justificacion": JUSTIFICACION}
+    resultados = validar_caso([
+        {"accion": "issue_refund", "datos": {**item_2, "tipo_reembolso": "parcial"}},
+        {"accion": "reship_items", "datos": item_2},
+    ], contexto)
+    assert resultados[0].politica_id == "POL-01.P5"
+    assert resultados[1].politica_id == "POL-02.R3"
+    assert resultados[1].ruta == "rechazar"

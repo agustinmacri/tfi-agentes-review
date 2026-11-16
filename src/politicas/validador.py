@@ -77,6 +77,7 @@ def validar_caso(propuestas: list[dict], contexto: dict) -> list[Resultado]:
 def _items_reembolsados(propuestas: list[dict], resultados: list[Resultado], contexto: dict) -> dict:
     # Para cada pedido, los ítems con un reembolso admitido. Un reembolso total cubre todos.
     reembolsados = {}
+    # Solo se descartan los rechazados: uno pendiente (aprobar/escalar) todavía se puede pagar.
     for propuesta, resultado in zip(propuestas, resultados):
         if propuesta["accion"] != "issue_refund" or resultado.decision == "rechazada":
             continue
