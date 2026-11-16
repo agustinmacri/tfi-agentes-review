@@ -36,7 +36,7 @@ Después, `validar_caso` aplica las reglas entre acciones del mismo caso (R3).
 
 ## Definiciones
 
-`src/politicas/reglas.py`. Todas se evalúan a la fecha de la reseña (`as_of`): el contexto ya oculta los datos posteriores.
+`src/politicas/reglas.py`. Todas se evalúan a la fecha de la reseña (`as_of`): el contexto ya oculta los datos posteriores, salvo el estado del pedido (ver Limitaciones).
 
 | Término | Definición |
 |---|---|
@@ -158,7 +158,7 @@ Métrica (la elige el LLM): `atraso` (muestra = pedidos entregados + vencidos) o
 | — | Largo > 1000 caracteres. | Lo rechaza VAL-02 (Pydantic). |
 | — | Todo lo anterior se cumple. | `permitida` |
 
-D2 busca raíces y frases (`PALABRAS_REEMBOLSO`, `PALABRAS_REENVIO`): "estorn" cubre estorno, estornado, estornar. "Devolver o produto" no cuenta como reembolso (es el cliente devolviendo el ítem). Es una búsqueda de texto: una paráfrasis nueva puede pasar, y por eso la respuesta la revisa una persona.
+D2 busca raíces y frases (`PALABRAS_REEMBOLSO`, `PALABRAS_REENVIO`): "estorn" cubre estorno, estornado, estornar. "Devolver o produto" no cuenta como reembolso (es el cliente devolviendo el ítem). Es una búsqueda de texto: una paráfrasis nueva puede pasar, y por eso la respuesta la revisa una persona. También bloquea frases inocentes ("seu dinheiro está protegido", "comprar outro produto"); es a propósito: un falso positivo cuesta un reintento del LLM, una promesa que se escapa le llega al cliente.
 
 ## POL-05 · `escalate_to_human`
 
@@ -176,6 +176,6 @@ Siempre `permitida`, con ruta `escalar`. El motivo y lo que hay que verificar lo
 
 ## Limitaciones y temas abiertos
 
-- **Pedidos anulados**: Olist no tiene fecha de anulación, así que un pedido anulado después de la reseña figura anulado y T1 lo reembolsa. Documentado como limitación conocida (PR #10).
+- **Pedidos anulados**: Olist no tiene fecha de anulación y el estado del pedido es el final, no el de `as_of`. Un pedido anulado después de la reseña figura anulado y T1 lo reembolsa (R4 también lo manda a reembolso). Documentado como limitación conocida (PR #10).
 - **Reembolso o reenvío**: para ítems dañados o faltantes la política admite los dos, y no hay una regla de preferencia. Se define en el prompt del agente.
-- **Códigos sin regla en el código**: D1 y C3 no aparecen; quedaron del documento v0.2.
+- **Códigos sin regla en el código**: D1 y C3 no aparecen en el código. D1 podría ser el largo máximo de la respuesta, que controla Pydantic (VAL-02); falta confirmarlo con el documento v0.2.
