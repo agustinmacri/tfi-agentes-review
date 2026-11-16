@@ -17,8 +17,9 @@ from src.tools.acciones import DraftCustomerReply, EscalateToHuman, CloseWithout
 # --- POL-04 · draft_customer_reply ---
 
 # Palabras en portugués que prometen un reembolso o un reenvío.
-PALABRAS_REEMBOLSO = ("estorno", "reembolso", "devolução do valor", "dinheiro de volta")
-PALABRAS_REENVIO = ("reenvio", "reenviar", "novo envio")
+PALABRAS_REEMBOLSO = ("estorn", "reembols", "dinheiro", "devolução do valor", "devolver o valor")
+PALABRAS_REENVIO = ("reenvi", "novo envio", "novo produto", "outro produto", "troca")
+PATRON_MONTO_O_FECHA = re.compile(r"r\$|\breais\b|\d{1,2}/\d{1,2}|\d+\s*(dias|horas|semanas)|\bdia \d{1,2}\b")
 
 
 def evaluar_respuesta(accion: DraftCustomerReply, contexto: dict,
@@ -41,7 +42,7 @@ def evaluar_respuesta(accion: DraftCustomerReply, contexto: dict,
                          "Decí que está 'em análise'.")
 
     # D3: sin montos ni fechas.
-    if "r$" in texto or re.search(r"\d{1,2}/\d{1,2}", texto):
+    if PATRON_MONTO_O_FECHA.search(texto):
         return rechazada("POL-04.D3", "La respuesta no puede incluir montos ni fechas. Reescribila sin ellos.")
 
     return permitida("POL-04", "Borrador de respuesta admitido; lo revisa una persona antes de enviarse.")

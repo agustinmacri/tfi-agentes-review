@@ -2,7 +2,7 @@ from datetime import datetime
 
 from src.politicas.sin_costo import evaluar_respuesta, evaluar_escalamiento, evaluar_cierre
 from src.tools.acciones import DraftCustomerReply, EscalateToHuman, CloseWithoutAction
-
+import pytest
 
 # --- Datos de prueba ---
 
@@ -96,3 +96,44 @@ def test_no_se_cierra_si_tambien_se_propuso_un_reembolso():
 def test_motivo_sin_texto_con_resena_con_texto_se_rechaza():
     resultado = evaluar_cierre(cierre("sin_texto_sin_incidencia"), contexto_de_prueba())
     assert resultado.decision == "rechazada"
+
+
+@pytest.mark.parametrize("texto", [
+    "Vamos reembolsar o valor do seu pedido.",
+    "O valor será estornado na sua fatura.",
+    "Vamos devolver seu dinheiro.",
+])
+def test_respuesta_que_promete_reembolso_con_otras_palabras_se_rechaza(texto):
+    resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba())
+    assert resultado.politica_id == "POL-04.D2"
+    assert resultado.ruta == "rechazar"
+
+
+@pytest.mark.parametrize("texto", [
+    "Vamos enviar outro produto para você.",
+    "Seu item será reenviado.",
+    "Enviaremos um novo produto.",
+    "Faremos a troca do produto.",
+])
+def test_respuesta_que_promete_reenvio_con_otras_palabras_se_rechaza(texto):
+    resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba())
+    assert resultado.politica_id == "POL-04.D2"
+    assert resultado.ruta == "rechazar"
+
+
+@pytest.mark.parametrize("texto", [
+    "Você receberá 150 reais.",
+    "O produto chega em 5 dias.",
+    "Chega até o dia 15 de março.",
+])
+def test_respuesta_con_monto_o_plazo_en_palabras_se_rechaza(texto):
+    resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba())
+    assert resultado.politica_id == "POL-04.D3"
+    assert resultado.ruta == "rechazar"
+
+
+def test_respuesta_sobre_devolver_el_producto_esta_permitida():
+    # "Devolver o produto" es el cliente devolviendo el ítem, no una promesa de reembolso.
+    texto = "Se preferir, você pode devolver o produto pelos Correios."
+    resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba())
+    assert resultado.decision == "permitida"
