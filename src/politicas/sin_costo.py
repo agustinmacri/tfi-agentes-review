@@ -19,7 +19,7 @@ from src.tools.acciones import DraftCustomerReply, EscalateToHuman, CloseWithout
 # Palabras en portugués que prometen un reembolso o un reenvío.
 PALABRAS_REEMBOLSO = ("estorn", "reembols", "dinheiro", "devolução do valor", "devolver o valor")
 PALABRAS_REENVIO = ("reenvi", "novo envio", "novo produto", "outro produto", "troca")
-PATRON_MONTO_O_FECHA = re.compile(r"r\$|\breais\b|\d{1,2}/\d{1,2}|\d+\s*(dias|horas|semanas)|\bdia \d{1,2}\b")
+PATRON_MONTO_O_FECHA = re.compile(r"r\$|\breais\b|\d{1,2}/\d{1,2}|\d+\s*(dias?|horas?|h\b|semanas?)|\bdia \d{1,2}\b")
 
 
 def evaluar_respuesta(accion: DraftCustomerReply, contexto: dict,

@@ -133,6 +133,9 @@ def test_respuesta_que_promete_reenvio_con_otras_palabras_se_rechaza(texto):
     "Você receberá 150 reais.",
     "O produto chega em 5 dias.",
     "Chega até o dia 15 de março.",
+    "Entregamos em 1 dia útil.",
+    "Prazo de 1 semana.",
+    "Resposta em 24h.",
 ])
 def test_respuesta_con_monto_o_plazo_en_palabras_se_rechaza(texto):
     resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba())
