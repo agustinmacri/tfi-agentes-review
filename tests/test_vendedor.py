@@ -40,6 +40,8 @@ def test_tasa_por_debajo_del_multiplo_se_rechaza():
     vendedor = vendedor_de_prueba(seller_bad_review_rate=0.18)  # 0,18 contra 0,15
     resultado = evaluar_senalar_vendedor(senalar("resenas_malas"), contexto_con(vendedor))
     assert resultado.decision == "rechazada"
+    assert resultado.ruta == "rechazar"
+    assert resultado.politica_id == "POL-03.F2"
 
 
 def test_poca_muestra_no_permite_senalar():
@@ -47,6 +49,7 @@ def test_poca_muestra_no_permite_senalar():
     resultado = evaluar_senalar_vendedor(senalar("resenas_malas"), contexto_con(vendedor))
     assert resultado.decision == "rechazada"
     assert resultado.ruta == "rechazar"  # no escala el caso: el vendedor queda en observación
+    assert resultado.politica_id == "POL-03.F2"
 
 
 def test_patron_de_atraso_requiere_aprobacion():
@@ -58,11 +61,13 @@ def test_patron_de_atraso_requiere_aprobacion():
 def test_vendedor_que_no_es_del_caso_se_rechaza():
     resultado = evaluar_senalar_vendedor(senalar("resenas_malas", "otro"), contexto_con(vendedor_de_prueba()))
     assert resultado.politica_id == "G-01"
+    assert resultado.ruta == "rechazar"
 
 
 def test_caso_sin_vendedores_se_rechaza():
     resultado = evaluar_senalar_vendedor(senalar("resenas_malas"), contexto_con())
     assert resultado.politica_id == "POL-03.F1"
+    assert resultado.ruta == "rechazar"
 
 
 def test_caso_con_varios_vendedores_lo_marca_en_la_evidencia():

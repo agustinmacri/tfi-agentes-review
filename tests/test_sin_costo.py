@@ -41,6 +41,7 @@ def test_respuesta_neutral_esta_permitida():
 def test_respuesta_que_promete_reembolso_no_propuesto_se_rechaza():
     resultado = evaluar_respuesta(respuesta("Faremos o estorno do valor."), contexto_de_prueba())
     assert resultado.politica_id == "POL-04.D2"
+    assert resultado.ruta == "rechazar"
 
 
 def test_respuesta_con_reembolso_propuesto_y_em_analise_esta_permitida():
@@ -53,11 +54,14 @@ def test_respuesta_que_da_el_reembolso_por_hecho_se_rechaza():
     texto = "Já fizemos o estorno."
     resultado = evaluar_respuesta(respuesta(texto), contexto_de_prueba(), {"issue_refund"})
     assert resultado.decision == "rechazada"
+    assert resultado.politica_id == "POL-04.D2"
+    assert resultado.ruta == "rechazar"
 
 
 def test_respuesta_con_monto_se_rechaza():
     resultado = evaluar_respuesta(respuesta("Você receberá R$ 50."), contexto_de_prueba())
     assert resultado.politica_id == "POL-04.D3"
+    assert resultado.ruta == "rechazar"
 
 
 # --- POL-05 · escalar ---
@@ -81,6 +85,7 @@ def test_no_se_cierra_con_pedido_vencido():
     contexto = contexto_de_prueba(order_status="shipped", delivered_date=None)
     resultado = evaluar_cierre(cierre(), contexto)
     assert resultado.politica_id == "POL-06.C1"
+    assert resultado.ruta == "rechazar"
 
 
 def test_no_se_cierra_con_datos_faltantes():
@@ -91,11 +96,14 @@ def test_no_se_cierra_con_datos_faltantes():
 def test_no_se_cierra_si_tambien_se_propuso_un_reembolso():
     resultado = evaluar_cierre(cierre(), contexto_de_prueba(), {"issue_refund"})
     assert resultado.politica_id == "POL-06.C4"
+    assert resultado.ruta == "rechazar"
 
 
 def test_motivo_sin_texto_con_resena_con_texto_se_rechaza():
     resultado = evaluar_cierre(cierre("sin_texto_sin_incidencia"), contexto_de_prueba())
     assert resultado.decision == "rechazada"
+    assert resultado.ruta == "rechazar"
+    assert resultado.politica_id == "POL-06"
 
 
 @pytest.mark.parametrize("texto", [

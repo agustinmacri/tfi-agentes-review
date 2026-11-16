@@ -45,6 +45,7 @@ def test_total_con_poco_atraso_se_rechaza():
     contexto = contexto_de_prueba(estimated_delivery_date=datetime(2018, 3, 17))  # 3 días
     resultado = evaluar_reembolso(reembolso("total", "no_recibido"), contexto)
     assert resultado.decision == "rechazada"
+    assert resultado.ruta == "rechazar"
     assert resultado.politica_id == "POL-01.T1"
 
 
@@ -52,6 +53,7 @@ def test_no_recibido_pero_entregado_se_escala():
     contexto = contexto_de_prueba(delivered_date=ENTREGADO)
     resultado = evaluar_reembolso(reembolso("total", "no_recibido"), contexto)
     assert resultado.decision == "rechazada"
+    assert resultado.politica_id == "POL-01.T3"
     assert resultado.ruta == "escalar"
 
 
@@ -77,6 +79,7 @@ def test_monto_sobre_el_tope_se_escala():
 def test_pedido_que_no_es_del_caso_se_rechaza():
     resultado = evaluar_reembolso(reembolso("total", "no_recibido", pedido="otro"), contexto_de_prueba())
     assert resultado.politica_id == "G-01"
+    assert resultado.ruta == "rechazar"
 
 
 def test_total_con_items_se_rechaza():
@@ -98,17 +101,20 @@ def test_faltan_items_en_pedido_de_un_item_se_escala():
     contexto = contexto_de_prueba(delivered_date=ENTREGADO, items=[item(1, 100.0)])
     resultado = evaluar_reembolso(reembolso("parcial", "faltan_items", items=[1]), contexto)
     assert resultado.ruta == "escalar"
+    assert resultado.politica_id == "POL-01.P4"
 
 
 def test_parcial_con_item_inexistente_se_rechaza():
     contexto = contexto_de_prueba(delivered_date=ENTREGADO)
     resultado = evaluar_reembolso(reembolso("parcial", "danado", items=[9]), contexto)
     assert resultado.politica_id == "G-01"
+    assert resultado.ruta == "rechazar"
 
 
 def test_parcial_de_pedido_no_entregado_se_escala():
     resultado = evaluar_reembolso(reembolso("parcial", "danado", items=[1]), contexto_de_prueba())
     assert resultado.ruta == "escalar"
+    assert resultado.politica_id == "POL-01.P2"
 
 
 def test_parcial_sin_pago_es_informacion_insuficiente():

@@ -38,6 +38,7 @@ REEMBOLSO_ITEM_2 = {"order_id": "pedido1", "tipo_reembolso": "parcial", "item_id
 def test_accion_inexistente_se_rechaza():
     resultado = validar_accion("dar_cupon", {}, contexto_de_prueba())
     assert resultado.politica_id == "VAL-01"
+    assert resultado.ruta == "rechazar"
 
 
 def test_ficha_mal_completada_se_rechaza_explicando_el_error():
@@ -45,6 +46,7 @@ def test_ficha_mal_completada_se_rechaza_explicando_el_error():
     resultado = validar_accion("issue_refund", datos, contexto_de_prueba())
     assert resultado.politica_id == "VAL-02"
     assert "tipo_reembolso" in resultado.motivo
+    assert resultado.ruta == "rechazar"
 
 
 def test_sin_pedidos_no_se_puede_reembolsar():
