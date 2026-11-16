@@ -46,7 +46,9 @@ def validar_accion(nombre: str, datos: dict, contexto: dict,
         return evaluar_respuesta(ficha, contexto, acciones_del_caso)
     if nombre == "escalate_to_human":
         return evaluar_escalamiento(ficha, contexto, acciones_del_caso)
-    return evaluar_cierre(ficha, contexto, acciones_del_caso)
+    if nombre == "close_without_action":
+        return evaluar_cierre(ficha, contexto, acciones_del_caso)   
+    raise ValueError(f"Acción sin política asignada: {nombre}")
 
 
 def validar_caso(propuestas: list[dict], contexto: dict) -> list[Resultado]:

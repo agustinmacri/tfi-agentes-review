@@ -1,6 +1,8 @@
 from datetime import datetime
 
 from src.politicas.validador import validar_accion, validar_caso
+import pytest
+from src.tools.acciones import ACCIONES, AccionBase
 
 
 # --- Datos de prueba ---
@@ -77,3 +79,9 @@ def test_respuesta_puede_mencionar_el_reembolso_propuesto_en_el_caso():
         {"accion": "draft_customer_reply", "datos": respuesta},
     ], contexto_de_prueba())
     assert resultados[1].decision == "permitida"
+
+def test_accion_sin_politica_falla(monkeypatch):
+    monkeypatch.setitem(ACCIONES, "send_coupon", AccionBase)
+    datos = {"tipo_reclamo": "otro", "justificacion": JUSTIFICACION}
+    with pytest.raises(ValueError, match="sin política"):
+        validar_accion("send_coupon", datos, contexto_de_prueba())
