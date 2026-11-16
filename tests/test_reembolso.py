@@ -103,3 +103,11 @@ def test_parcial_con_item_inexistente_se_rechaza():
 def test_parcial_de_pedido_no_entregado_se_escala():
     resultado = evaluar_reembolso(reembolso("parcial", "danado", items=[1]), contexto_de_prueba())
     assert resultado.ruta == "escalar"
+
+
+def test_parcial_sin_pago_es_informacion_insuficiente():
+    contexto = contexto_de_prueba(delivered_date=ENTREGADO,
+                                  payments={"total": None, "payments": []})
+    resultado = evaluar_reembolso(reembolso("parcial", "faltan_items", items=[1]), contexto)
+    assert resultado.decision == "informacion_insuficiente"
+    assert resultado.politica_id == "POL-01.P5"

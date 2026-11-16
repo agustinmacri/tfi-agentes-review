@@ -118,6 +118,11 @@ def _evaluar_parcial(accion: IssueRefund, pedido: dict) -> Resultado:
             return rechazada("POL-01.P4", "Si faltan todos los ítems, el pedido no llegó: "
                              "no corresponde un reembolso parcial.", evidencia=evidencia)
 
+    # P5: tiene que haber un pago para devolver.
+    if not pago_verificable(pedido):
+        return informacion_insuficiente("POL-01.P5", "No hay un pago registrado para este pedido.",
+                                        evidencia=evidencia)
+
     monto = sum(items_del_pedido[i]["price"] for i in elegidos)
     if FLETE_EN_PARCIAL:
         monto += sum(items_del_pedido[i]["freight_value"] for i in elegidos)
