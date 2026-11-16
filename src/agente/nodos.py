@@ -1,4 +1,6 @@
 
+from src.politicas.validador import validar_caso
+
 from src.agente.estado import EstadoAgente
 from src.context import get_case_context
 
@@ -67,3 +69,87 @@ def decidir_segun_contexto(estado: EstadoAgente) -> str:
 
     # Si existe, continuamos con el análisis.
     return "contexto_disponible"
+
+
+
+def validar_politicas(estado: EstadoAgente) -> dict:
+    # Recuperamos las propuestas y el contexto del caso.
+    propuestas = estado.get("propuestas", [])
+    contexto = estado["contexto_caso"]
+
+    # No podemos validar políticas sin contexto.
+    if contexto is None:
+        raise ValueError("No se puede validar un caso sin contexto")
+
+    # Aplicamos el motor de políticas de Agustín.
+    resultados = validar_caso(propuestas, contexto)
+
+    # LangGraph incorpora los resultados al estado.
+    return {"resultados_validacion": resultados}
+
+
+
+def identificar_rutas_politicas(estado: EstadoAgente) -> list[str]:
+    # Obtenemos los resultados del motor de políticas.
+    resultados = estado.get("resultados_validacion", [])
+
+    # Extraemos las rutas sin duplicarlas.
+    rutas = {resultado.ruta for resultado in resultados}
+
+    # Ordenamos para obtener un resultado predecible.
+    return sorted(rutas)
+
+
+def asociar_propuestas_resultados(estado: EstadoAgente) -> list[dict]:
+    # Recuperamos las propuestas y sus resultados.
+    propuestas = estado.get("propuestas", [])
+    resultados = estado.get("resultados_validacion", [])
+
+    # Debe existir un resultado por cada propuesta.
+    if len(propuestas) != len(resultados):
+        raise ValueError(
+            "La cantidad de propuestas no coincide "
+            "con la cantidad de resultados"
+        )
+
+    # Conservamos la correspondencia entre cada propuesta
+    # y la decisión del motor de políticas.
+    asociaciones = []
+
+    for indice, (propuesta, resultado) in enumerate(
+        zip(propuestas, resultados)
+    ):
+        asociaciones.append({
+            "indice": indice,
+            "propuesta": propuesta,
+            "resultado": resultado
+        })
+
+    return asociaciones
+
+
+def preparar_despacho(estado: EstadoAgente) -> dict:
+    """
+    Prepara las tareas según los resultados de las políticas.
+    No ejecuta acciones comerciales.
+    """
+
+    # Asociamos cada propuesta con su resultado.
+    asociaciones = asociar_propuestas_resultados(estado)
+
+    tareas = []
+
+    for asociacion in asociaciones:
+        resultado = asociacion["resultado"]
+
+        tarea = {
+            "indice": asociacion["indice"],
+            "propuesta": asociacion["propuesta"],
+            "resultado": resultado,
+            "ruta": resultado.ruta,
+            "estado": "pendiente"
+        }
+
+        tareas.append(tarea)
+
+    return {"tareas_despacho": tareas}
