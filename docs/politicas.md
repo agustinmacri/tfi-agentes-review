@@ -1,6 +1,6 @@
 # Políticas de reclamos
 
-Las reglas que decide el validador para cada acción que propone el LLM, tal como están en el código (`src/politicas/`). Los códigos siguen el documento de políticas v0.2; ese documento no está en el repo, así que este archivo es la referencia escrita. Si una regla cambia en el código, se actualiza acá.
+Las reglas que decide el validador para cada acción que propone el LLM, tal como están en el código (`src/politicas/`). Si una regla cambia en el código, se actualiza acá.
 
 ## Cómo leer un resultado
 
@@ -178,4 +178,4 @@ Siempre `permitida`, con ruta `escalar`. El motivo y lo que hay que verificar lo
 
 - **Pedidos anulados**: Olist no tiene fecha de anulación y el estado del pedido es el final, no el de `as_of`. Un pedido anulado después de la reseña figura anulado y T1 lo reembolsa (R4 también lo manda a reembolso). Documentado como limitación conocida (PR #10).
 - **Reembolso o reenvío**: para ítems dañados o faltantes la política admite los dos, y no hay una regla de preferencia. Se define en el prompt del agente.
-- **Códigos sin regla en el código**: D1 y C3 no aparecen en el código. D1 podría ser el largo máximo de la respuesta, que controla Pydantic (VAL-02); falta confirmarlo con el documento v0.2.
+- **Códigos sin regla en el código**: D1 y C3 no aparecen en el código. D1 podría ser el largo máximo de la respuesta, que controla Pydantic (VAL-02); falta confirmarlo.
