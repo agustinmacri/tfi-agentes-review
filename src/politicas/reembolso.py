@@ -42,6 +42,12 @@ def _evaluar_total(accion: IssueRefund, pedido: dict, as_of) -> Resultado:
         "dias_de_atraso": atraso,
     }
 
+    # T4: reembolso total no debe especificar items.
+    if accion.item_ids:
+        return rechazada("POL-01.T4", "Un reembolso total no puede tener item_ids: si el problema "
+                         "es con ítems específicos, proponé un reembolso parcial.",
+                         evidencia=evidencia)
+
     # T3: un pedido entregado no se reembolsa entero.
     if esta_entregado(pedido):
         if accion.tipo_reclamo == "no_recibido":
@@ -49,7 +55,7 @@ def _evaluar_total(accion: IssueRefund, pedido: dict, as_of) -> Resultado:
                              "es una contradicción y la tiene que revisar una persona.",
                              escalar=True, evidencia=evidencia)
         return rechazada("POL-01.T3", "El pedido figura entregado: no corresponde un reembolso total. "
-                         "Si faltan ítems o llegaron dañados, proponé un reembolso parcial.",
+                         "Si faltan items o llegaron dañados, proponé un reembolso parcial.",
                          evidencia=evidencia)
 
     # T2: tiene que haber un pago para devolver.

@@ -79,6 +79,12 @@ def test_pedido_que_no_es_del_caso_se_rechaza():
     assert resultado.politica_id == "G-01"
 
 
+def test_total_con_items_se_rechaza():
+    resultado = evaluar_reembolso(reembolso("total", "no_recibido", items=[1]), contexto_de_prueba())
+    assert resultado.ruta == "rechazar"
+    assert resultado.politica_id == "POL-01.T4"
+
+
 # --- Reembolso parcial ---
 
 def test_parcial_por_item_faltante_reembolsa_solo_el_precio():
