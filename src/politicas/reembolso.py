@@ -42,6 +42,12 @@ def _evaluar_total(accion: IssueRefund, pedido: dict, as_of) -> Resultado:
         "dias_de_atraso": atraso,
     }
 
+    # T4: reembolso total no debe especificar ítems.
+    if accion.item_ids:
+        return rechazada("POL-01.T4", "Un reembolso total no puede tener item_ids: si el problema "
+                         "es con ítems específicos, proponé un reembolso parcial.",
+                         evidencia=evidencia)
+
     # T3: un pedido entregado no se reembolsa entero.
     if esta_entregado(pedido):
         if accion.tipo_reclamo == "no_recibido":
@@ -117,6 +123,11 @@ def _evaluar_parcial(accion: IssueRefund, pedido: dict) -> Resultado:
         if elegidos == items_del_pedido.keys():
             return rechazada("POL-01.P4", "Si faltan todos los ítems, el pedido no llegó: "
                              "no corresponde un reembolso parcial.", evidencia=evidencia)
+
+    # P5: tiene que haber un pago para devolver.
+    if not pago_verificable(pedido):
+        return informacion_insuficiente("POL-01.P5", "No hay un pago registrado para este pedido.",
+                                        evidencia=evidencia)
 
     monto = sum(items_del_pedido[i]["price"] for i in elegidos)
     if FLETE_EN_PARCIAL:

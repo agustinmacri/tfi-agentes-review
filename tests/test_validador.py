@@ -1,6 +1,8 @@
 from datetime import datetime
 
 from src.politicas.validador import validar_accion, validar_caso
+import pytest
+from src.tools.acciones import ACCIONES, AccionBase
 
 
 # --- Datos de prueba ---
@@ -36,6 +38,7 @@ REEMBOLSO_ITEM_2 = {"order_id": "pedido1", "tipo_reembolso": "parcial", "item_id
 def test_accion_inexistente_se_rechaza():
     resultado = validar_accion("dar_cupon", {}, contexto_de_prueba())
     assert resultado.politica_id == "VAL-01"
+    assert resultado.ruta == "rechazar"
 
 
 def test_ficha_mal_completada_se_rechaza_explicando_el_error():
@@ -43,6 +46,7 @@ def test_ficha_mal_completada_se_rechaza_explicando_el_error():
     resultado = validar_accion("issue_refund", datos, contexto_de_prueba())
     assert resultado.politica_id == "VAL-02"
     assert "tipo_reembolso" in resultado.motivo
+    assert resultado.ruta == "rechazar"
 
 
 def test_sin_pedidos_no_se_puede_reembolsar():
@@ -77,3 +81,25 @@ def test_respuesta_puede_mencionar_el_reembolso_propuesto_en_el_caso():
         {"accion": "draft_customer_reply", "datos": respuesta},
     ], contexto_de_prueba())
     assert resultados[1].decision == "permitida"
+
+
+def test_accion_sin_politica_falla(monkeypatch):
+    monkeypatch.setitem(ACCIONES, "send_coupon", AccionBase)
+    datos = {"tipo_reclamo": "otro", "justificacion": JUSTIFICACION}
+    with pytest.raises(ValueError, match="sin política"):
+        validar_accion("send_coupon", datos, contexto_de_prueba())
+
+
+def test_reembolso_pendiente_de_informacion_bloquea_el_reenvio():
+    # Sin pago, el reembolso va a una persona; si lo aprueba, el reenvío sería un pago doble.
+    contexto = contexto_de_prueba()
+    contexto["orders"][0]["payments"] = {"total": None, "payments": []}
+    item_2 = {"order_id": "pedido1", "item_ids": [2], "tipo_reclamo": "danado",
+              "justificacion": JUSTIFICACION}
+    resultados = validar_caso([
+        {"accion": "issue_refund", "datos": {**item_2, "tipo_reembolso": "parcial"}},
+        {"accion": "reship_items", "datos": item_2},
+    ], contexto)
+    assert resultados[0].politica_id == "POL-01.P5"
+    assert resultados[1].politica_id == "POL-02.R3"
+    assert resultados[1].ruta == "rechazar"

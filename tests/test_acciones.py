@@ -39,3 +39,7 @@ def test_reenvio_sin_items_falla():
 def test_respuesta_demasiado_larga_falla():
     with pytest.raises(ValidationError):
         DraftCustomerReply(texto_respuesta="a" * 1001, **COMUNES)
+
+def test_reembolso_con_campo_inventado_falla():
+    with pytest.raises(ValidationError):
+        IssueRefund(order_id="abc123", tipo_reembolso="total", monto=500, **COMUNES)

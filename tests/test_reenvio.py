@@ -49,12 +49,14 @@ def test_pedido_perdido_con_items_incompletos_se_rechaza():
     resultado = evaluar_reenvio(reenvio("no_recibido", [1]), contexto_de_prueba())
     assert resultado.decision == "rechazada"
     assert resultado.ruta == "rechazar"
+    assert resultado.politica_id == "POL-02.R1"
 
 
 def test_pedido_anulado_no_se_reenvia():
     contexto = contexto_de_prueba(order_status="unavailable")
     resultado = evaluar_reenvio(reenvio("no_recibido", [1, 2]), contexto)
     assert resultado.politica_id == "POL-02.R4"
+    assert resultado.ruta == "rechazar"
 
 
 def test_pedido_sin_items_es_informacion_insuficiente():
@@ -66,9 +68,12 @@ def test_pedido_sin_items_es_informacion_insuficiente():
 def test_danado_en_pedido_no_entregado_se_escala():
     resultado = evaluar_reenvio(reenvio("danado", [1]), contexto_de_prueba())
     assert resultado.ruta == "escalar"
+    assert resultado.politica_id == "POL-02.R1"
 
 
 def test_reclamo_de_demora_no_admite_reenvio():
     contexto = contexto_de_prueba(delivered_date=ENTREGADO)
     resultado = evaluar_reenvio(reenvio("demora", [1]), contexto)
     assert resultado.decision == "rechazada"
+    assert resultado.politica_id == "POL-02.R1"
+    assert resultado.ruta == "rechazar"

@@ -46,7 +46,9 @@ def validar_accion(nombre: str, datos: dict, contexto: dict,
         return evaluar_respuesta(ficha, contexto, acciones_del_caso)
     if nombre == "escalate_to_human":
         return evaluar_escalamiento(ficha, contexto, acciones_del_caso)
-    return evaluar_cierre(ficha, contexto, acciones_del_caso)
+    if nombre == "close_without_action":
+        return evaluar_cierre(ficha, contexto, acciones_del_caso)   
+    raise ValueError(f"Acción sin política asignada: {nombre}")
 
 
 def validar_caso(propuestas: list[dict], contexto: dict) -> list[Resultado]:
@@ -75,6 +77,7 @@ def validar_caso(propuestas: list[dict], contexto: dict) -> list[Resultado]:
 def _items_reembolsados(propuestas: list[dict], resultados: list[Resultado], contexto: dict) -> dict:
     # Para cada pedido, los ítems con un reembolso admitido. Un reembolso total cubre todos.
     reembolsados = {}
+    # Solo se descartan los rechazados: uno pendiente (aprobar/escalar) todavía se puede pagar.
     for propuesta, resultado in zip(propuestas, resultados):
         if propuesta["accion"] != "issue_refund" or resultado.decision == "rechazada":
             continue
