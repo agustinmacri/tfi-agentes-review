@@ -1,7 +1,7 @@
 
 
-from typing import TypedDict, Any, NotRequired
-
+from typing import TypedDict, Any, NotRequired, Annotated, Literal
+import operator
 from src.politicas.resultado import Resultado
 
 
@@ -14,3 +14,7 @@ class EstadoAgente(TypedDict):
     propuestas: NotRequired[list[dict[str, Any]]]
     resultados_validacion: NotRequired[list[Resultado]]
     tareas_despacho: NotRequired[list[dict[str, Any]]]
+
+    intentos: NotRequired[int]
+    rechazos_previos: NotRequired[Annotated[list[dict[str, Any]], operator.add]]
+    stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
