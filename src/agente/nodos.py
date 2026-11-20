@@ -3,7 +3,7 @@ from src.politicas.validador import validar_caso
 
 from src.agente.estado import EstadoAgente
 from src.context import get_case_context
-
+from src.politicas.parametros import MAX_REINTENTOS
 
 def cargar_contexto(estado: EstadoAgente) -> dict:
     id_resena = estado["id_resena"]
@@ -153,3 +153,18 @@ def preparar_despacho(estado: EstadoAgente) -> dict:
         tareas.append(tarea)
 
     return {"tareas_despacho": tareas}
+
+def decidir_tras_validacion(estado: EstadoAgente) -> str:
+    """
+    Decide el siguiente paso tras la validación de políticas.
+    """
+    resultados = estado.get("resultados_validacion", [])
+    intentos = estado.get("intentos", 0)
+
+    hay_que_corregir = not resultados or any(resultado.ruta == "rechazar" for resultado in resultados)
+
+    if not hay_que_corregir:
+        return "despachar"
+    if intentos <= MAX_REINTENTOS:
+        return "reintentar"
+    return "agotado"

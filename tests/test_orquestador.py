@@ -5,6 +5,10 @@ from langgraph.graph import StateGraph, START, END
 from src.agente.estado import EstadoAgente
 from src.agente.nodos import validar_propuesta, decidir_siguiente_paso
 
+import pytest
+from src.agente.nodos import decidir_tras_validacion
+from src.politicas.parametros import MAX_REINTENTOS
+from src.politicas.resultado import permitida, requiere_aprobacion, rechazada, informacion_insuficiente
 
 
 def test_reclamo_con_propuesta_valida():
@@ -451,3 +455,21 @@ def test_orquestador_con_despachador():
     assert tareas[1]["ruta"] == "escalar"
 
     assert all(tarea["estado"] == "pendiente" for tarea in tareas)
+
+
+
+@pytest.mark.parametrize("resultados, intentos, esperado", [
+    ([permitida("POL-04", "ok")],              1, "despachar"),
+    ([requiere_aprobacion("POL-01.TOPE", "ok"), permitida("POL-04", "ok")], 1, "despachar"),
+    ([informacion_insuficiente("POL-01.T2", "motivo")], 1, "despachar"),
+    ([rechazada("POL-01.T4", "motivo")], 1, "reintentar"),
+    ([rechazada("POL-01.T4", "motivo")], MAX_REINTENTOS, "reintentar"),
+    ([rechazada("POL-01.T4", "motivo")], MAX_REINTENTOS + 1, "agotado"),
+    ([], 1, "reintentar"),
+    ([], MAX_REINTENTOS + 1 , "agotado"),
+    ([rechazada("POL-01.T4", "motivo"), permitida("POL-04", "ok")], 1, "reintentar"),   # aunque haya una permitida, hay un rechazo
+    ([rechazada("POL-01.T3", "motivo", escalar=True)], 1, "despachar"),                  # escalación de rechazo → no se reintenta
+])
+def test_decidir_tras_validacion(resultados, intentos, esperado):
+    estado = {"resultados_validacion": resultados, "intentos": intentos}
+    assert decidir_tras_validacion(estado) == esperado
