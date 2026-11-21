@@ -150,7 +150,7 @@ def escalar_caso(estado: EstadoAgente) -> dict:
     resultados = estado.get("resultados_validacion", [])
     rechazos = estado.get("rechazos_previos", [])
 
-    if not resultados:
+    if all(nota["politica_id"] == "SIN_PROPUESTAS" for nota in rechazos):
         stop_reason = "sin_propuestas"
     else:
         stop_reason = "max_reintentos"

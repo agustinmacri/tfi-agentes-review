@@ -496,3 +496,16 @@ def test_preparar_despacho_no_acepta_rechazos():
 
     with pytest.raises(ValueError, match="rechazar"):
         preparar_despacho(estado)
+
+
+def test_escalar_caso_mixto_cuenta_como_max_reintentos():
+    rechazos = [
+        {"intento": 1, "accion": "issue_refund", "politica_id": "POL-01.T4", "motivo": "..."},
+        {"intento": 2, "accion": "issue_refund", "politica_id": "POL-01.T4", "motivo": "..."},
+        {"intento": 3, "accion": "ninguna", "politica_id": "SIN_PROPUESTAS", "motivo": "..."},
+    ]
+    estado = {"resultados_validacion": [], "rechazos_previos": rechazos}
+
+    cambios = escalar_caso(estado)
+
+    assert cambios["stop_reason"] == "max_reintentos"
