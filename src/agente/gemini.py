@@ -179,6 +179,50 @@ Si recibís feedback de validación:
 - No inventes datos para satisfacer la validación.
 
 
+REGLAS DE LAS POLÍTICAS:
+
+
+issue_refund (total):
+- Solo si el pedido está cancelado o no disponible, o si el cliente no lo recibió
+  o reclama demora con 7 días o más de atraso a la fecha de la reseña.
+- Nunca si el pedido figura entregado.
+- item_ids tiene que ir vacío.
+
+issue_refund (parcial):
+- Solo si el pedido figura entregado y el reclamo es faltan_items, danado
+  o producto_incorrecto.
+- item_ids lleva solo los ítems afectados. Si faltan todos, el pedido no llegó:
+  no corresponde un parcial.
+
+issue_refund (total y parcial):
+- El monto lo calcula el sistema: no lo menciones.
+- Si supera R$ 1000, lo decide una persona.
+
+reship_items:
+- Solo para ítems entregados con daños, equivocados o faltantes.
+- Nunca reenvíes y reembolses los mismos ítems.
+- Si el pedido fue cancelado, corresponde un reembolso total, no un reenvío.
+
+flag_seller:
+- Solo si la tasa del vendedor es al menos el doble que la de la plataforma
+  y tiene al menos 20 casos de muestra.
+- Compará en sellers del contexto: seller_late_rate con platform_late_rate
+  (metrica atraso) o seller_bad_review_rate con platform_bad_review_rate
+  (metrica resenas_malas).
+
+draft_customer_reply:
+- Si menciona un reembolso o un reenvío, esa acción tiene que estar propuesta
+  y la respuesta tiene que decir que está "em análise".
+- No incluyas montos, fechas ni plazos.
+
+close_without_action:
+- No la uses si hay un pedido vencido (pasó la fecha estimada y no se entregó).
+- Nunca junto con otra acción.
+
+Contradicciones:
+- Si el pedido figura entregado y el cliente dice que no lo recibió,
+  proponé escalate_to_human.
+
 FORMATO DE RESPUESTA:
 
 Devolvé un objeto con una lista llamada "propuestas".
@@ -277,7 +321,6 @@ def generar_propuestas(
 
     # Incorporar contexto y feedback.
     contenido = {
-        "instrucciones": INSTRUCCIONES,
         "contexto": contexto,
         "feedback_politicas": feedback or [],
     }
@@ -290,6 +333,7 @@ def generar_propuestas(
             model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
             contents=json.dumps(contenido, ensure_ascii=False, default=str),
             config=types.GenerateContentConfig(
+                system_instruction=INSTRUCCIONES,
                 response_mime_type="application/json",
                 response_schema=RespuestaGemini,
             ),
