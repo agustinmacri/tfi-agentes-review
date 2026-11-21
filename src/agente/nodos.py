@@ -168,3 +168,23 @@ def decidir_tras_validacion(estado: EstadoAgente) -> str:
     if intentos <= MAX_REINTENTOS:
         return "reintentar"
     return "agotado"
+
+
+def escalar_caso(estado: EstadoAgente) -> dict:
+    """Escala el caso completo a una persona cuando se agotan los reintentos."""
+    resultados = estado.get("resultados_validacion", [])
+    rechazos = estado.get("rechazos_previos", [])
+
+    if not resultados:
+        stop_reason = "sin_propuestas"
+    else:
+        stop_reason = "max_reintentos"
+
+    tarea = {
+        "ruta": "escalar",
+        "estado": "pendiente",
+        "motivo": "reintentos_agotados",
+        "rechazos_previos": rechazos,
+    }
+
+    return {"tareas_despacho": [tarea], "stop_reason": stop_reason}

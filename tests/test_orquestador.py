@@ -3,7 +3,7 @@ from src.agente.orquestador import agente
 
 from langgraph.graph import StateGraph, START, END
 from src.agente.estado import EstadoAgente
-from src.agente.nodos import validar_propuesta, decidir_siguiente_paso
+from src.agente.nodos import validar_propuesta, decidir_siguiente_paso, escalar_caso
 
 import pytest
 from src.agente.nodos import decidir_tras_validacion
@@ -473,3 +473,37 @@ def test_orquestador_con_despachador():
 def test_decidir_tras_validacion(resultados, intentos, esperado):
     estado = {"resultados_validacion": resultados, "intentos": intentos}
     assert decidir_tras_validacion(estado) == esperado
+
+
+def test_escalar_caso_por_rechazos():
+    rechazos = [
+        {"intento": 1, "accion": "issue_refund", "politica_id": "POL-01.T4", "motivo": "..."},
+        {"intento": 2, "accion": "reship_items", "politica_id": "POL-02.R4", "motivo": "..."},
+        {"intento": 3, "accion": "draft_customer_reply", "politica_id": "POL-04.D2", "motivo": "..."},
+
+    ]
+    estado = {
+        "resultados_validacion":  [rechazada("POL-01.T4", "motivo"), permitida("POL-04", "ok")],
+        "rechazos_previos": rechazos,
+    }
+
+    cambios = escalar_caso(estado)
+    tareas = cambios["tareas_despacho"]
+
+    assert cambios["stop_reason"] == "max_reintentos"
+    assert len(tareas) == 1
+    assert tareas[0]["ruta"] == "escalar"
+    assert tareas[0]["motivo"] == "reintentos_agotados"
+    assert tareas[0]["rechazos_previos"] == rechazos
+
+
+
+def test_escalar_caso_sin_propuestas():
+    estado = {"resultados_validacion": [], "rechazos_previos": []}
+
+    cambios = escalar_caso(estado)
+    tareas = cambios["tareas_despacho"]
+
+    assert cambios["stop_reason"] == "sin_propuestas"
+    assert len(tareas) == 1
+    assert tareas[0]["ruta"] == "escalar"

@@ -5,6 +5,14 @@ import operator
 from src.politicas.resultado import Resultado
 
 
+
+class Rechazo(TypedDict):
+    intento: int
+    accion: str
+    politica_id: str
+    motivo: str
+
+
 class EstadoAgente(TypedDict):
     id_resena: str
     contexto_caso: dict[str, Any] | None
@@ -16,5 +24,5 @@ class EstadoAgente(TypedDict):
     tareas_despacho: NotRequired[list[dict[str, Any]]]
 
     intentos: NotRequired[int]
-    rechazos_previos: NotRequired[Annotated[list[dict[str, Any]], operator.add]]
+    rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
     stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
