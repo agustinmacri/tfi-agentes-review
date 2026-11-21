@@ -485,3 +485,4 @@ def test_loop_corrige_en_el_segundo_intento():
     assert final["rechazos_previos"][0]["politica_id"] == "POL-01.T4"
     assert len(final["tareas_despacho"]) == 1
     assert final["tareas_despacho"][0]["ruta"] == "registrar"
+    assert final["stop_reason"] == "final"

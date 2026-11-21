@@ -122,7 +122,7 @@ def preparar_despacho(estado: EstadoAgente) -> dict:
 
         tareas.append(tarea)
 
-    return {"tareas_despacho": tareas}
+    return {"tareas_despacho": tareas, "stop_reason": "final"}
 
 def decidir_tras_validacion(estado: EstadoAgente) -> str:
     """
