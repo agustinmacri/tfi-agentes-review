@@ -92,7 +92,8 @@ ACCIONES DISPONIBLES:
    - tipo_reclamo
    - justificacion
    - motivo
-   - pendiente_de_verificar
+   - pendiente_de_verificar: una frase que diga qué tiene que verificar la persona
+     (mínimo 10 caracteres). Ejemplo: "Confirmar con la transportadora quién firmó la entrega."
 
 6. close_without_action
    Campos:
