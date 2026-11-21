@@ -84,8 +84,28 @@ def validar_politicas(estado: EstadoAgente) -> dict:
     # Aplicamos el motor de políticas de Agustín.
     resultados = validar_caso(propuestas, contexto)
 
+    intentos = estado.get("intentos", 0) + 1
+    notas = []
+
+    if not propuestas:
+        notas.append({
+            "intento": intentos,
+            "accion": "ninguna",
+            "politica_id": "SIN_PROPUESTAS",
+            "motivo": "No propusiste ninguna acción. Proponé al menos una; si no corresponde ninguna, usá escalate_to_human o close_without_action.",
+        })
+
+    for propuesta, resultado in zip(propuestas, resultados):
+        if resultado.ruta == "rechazar":
+            notas.append({
+                "intento": intentos,
+                "accion": propuesta["accion"],
+                "politica_id": resultado.politica_id,
+                "motivo": resultado.motivo,
+            })
+
     # LangGraph incorpora los resultados al estado.
-    return {"resultados_validacion": resultados}
+    return {"resultados_validacion": resultados, "intentos": intentos, "rechazos_previos": notas}
 
 
 

@@ -3,7 +3,7 @@ from src.agente.orquestador import agente
 
 from langgraph.graph import StateGraph, START, END
 from src.agente.estado import EstadoAgente
-from src.agente.nodos import validar_propuesta, decidir_siguiente_paso, escalar_caso
+from src.agente.nodos import validar_propuesta, decidir_siguiente_paso, escalar_caso, validar_politicas
 
 import pytest
 from src.agente.nodos import decidir_tras_validacion
@@ -497,7 +497,6 @@ def test_escalar_caso_por_rechazos():
     assert tareas[0]["rechazos_previos"] == rechazos
 
 
-
 def test_escalar_caso_sin_propuestas():
     estado = {"resultados_validacion": [], "rechazos_previos": []}
 
@@ -507,3 +506,55 @@ def test_escalar_caso_sin_propuestas():
     assert cambios["stop_reason"] == "sin_propuestas"
     assert len(tareas) == 1
     assert tareas[0]["ruta"] == "escalar"
+
+
+def test_validar_politicas_registra_rechazos(monkeypatch):
+    resultados = [rechazada("POL-01.T4", "motivo T4"), permitida("POL-04", "ok")]
+    monkeypatch.setattr("src.agente.nodos.validar_caso", lambda propuestas, contexto: resultados)
+
+    estado = {
+        "contexto_caso": {},
+        "propuestas": [{"accion": "issue_refund", "datos": {}},
+                       {"accion": "draft_customer_reply", "datos": {}}],
+    }
+
+    cambios = validar_politicas(estado)
+
+    assert cambios["intentos"] == 1
+    assert cambios["rechazos_previos"] == [{"intento": 1, "accion": "issue_refund", "politica_id": "POL-01.T4", "motivo": "motivo T4"}]
+
+
+def test_validar_politicas_sin_rechazos_nuevos(monkeypatch):
+    resultados = [requiere_aprobacion("POL-01.TOPE", "ok"), permitida("POL-04", "ok")]
+    monkeypatch.setattr("src.agente.nodos.validar_caso", lambda propuestas, contexto: resultados)
+
+    estado = {
+        "contexto_caso": {},
+        "intentos": 1,
+        "propuestas": [{"accion": "issue_refund", "datos": {}},
+                       {"accion": "draft_customer_reply", "datos": {}}],
+    }
+
+    cambios = validar_politicas(estado)
+
+    assert cambios["intentos"] == 2
+    assert cambios["rechazos_previos"] == []
+
+
+def test_validar_politicas_sin_propuestas(monkeypatch):
+    resultados = []
+    monkeypatch.setattr("src.agente.nodos.validar_caso", lambda propuestas, contexto: resultados)
+
+    estado = {
+        "contexto_caso": {},
+        "intentos": 1,
+        "propuestas": [],
+    }
+
+    cambios = validar_politicas(estado)
+
+    assert cambios["intentos"] == 2
+    assert len(cambios["rechazos_previos"]) == 1 
+    nota = cambios["rechazos_previos"][0]
+    assert nota["accion"] == "ninguna"
+    assert nota["politica_id"] == "SIN_PROPUESTAS"
