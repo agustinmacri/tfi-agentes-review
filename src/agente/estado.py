@@ -20,6 +20,8 @@ class Tarea(TypedDict):
     propuesta: NotRequired[dict[str, Any]]
     resultado: NotRequired[Resultado]
     # Tarea del caso completo (escalar_caso)
+    propuestas: NotRequired[list[dict[str, Any]]]
+    resultados: NotRequired[list[Resultado]]
     motivo: NotRequired[str]
     rechazos_previos: NotRequired[list[Rechazo]]
 

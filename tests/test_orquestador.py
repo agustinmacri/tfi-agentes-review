@@ -370,6 +370,8 @@ def test_escalar_caso_por_rechazos():
     estado = {
         "resultados_validacion":  [rechazada("POL-01.T4", "motivo"), permitida("POL-04", "ok")],
         "rechazos_previos": rechazos,
+        "propuestas": [{"accion": "issue_refund", "datos": {}},
+                       {"accion": "draft_customer_reply", "datos": {}}],
     }
 
     cambios = escalar_caso(estado)
@@ -380,6 +382,8 @@ def test_escalar_caso_por_rechazos():
     assert tareas[0]["ruta"] == "escalar"
     assert tareas[0]["motivo"] == "reintentos_agotados"
     assert tareas[0]["rechazos_previos"] == rechazos
+    assert tareas[0]["propuestas"] == estado["propuestas"]
+    assert tareas[0]["resultados"] == estado["resultados_validacion"]
 
 
 def test_escalar_caso_sin_propuestas():

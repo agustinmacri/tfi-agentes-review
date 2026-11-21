@@ -160,6 +160,8 @@ def escalar_caso(estado: EstadoAgente) -> dict:
         "estado": "pendiente",
         "motivo": "reintentos_agotados",
         "rechazos_previos": rechazos,
+        "propuestas": estado.get("propuestas", []),
+        "resultados": resultados,
     }
 
     return {"tareas_despacho": [tarea], "stop_reason": stop_reason}
