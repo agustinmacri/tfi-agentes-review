@@ -2,7 +2,7 @@
 
 from typing import TypedDict, Any, NotRequired, Annotated, Literal
 import operator
-from src.politicas.resultado import Resultado
+from src.politicas.resultado import Resultado, Ruta
 
 
 
@@ -12,6 +12,17 @@ class Rechazo(TypedDict):
     politica_id: str
     motivo: str
 
+class Tarea(TypedDict):
+    ruta: Ruta
+    estado: str
+    # Tarea por propuesta (preparar_despacho)
+    indice: NotRequired[int]
+    propuesta: NotRequired[dict[str, Any]]
+    resultado: NotRequired[Resultado]
+    # Tarea del caso completo (escalar_caso)
+    motivo: NotRequired[str]
+    rechazos_previos: NotRequired[list[Rechazo]]
+
 
 class EstadoAgente(TypedDict):
     id_resena: str
@@ -19,7 +30,7 @@ class EstadoAgente(TypedDict):
 
     propuestas: NotRequired[list[dict[str, Any]]]
     resultados_validacion: NotRequired[list[Resultado]]
-    tareas_despacho: NotRequired[list[dict[str, Any]]]
+    tareas_despacho:  NotRequired[list[Tarea]]
 
     intentos: NotRequired[int]
     rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
