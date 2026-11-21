@@ -6,7 +6,7 @@ from src.agente.estado import EstadoAgente
 from src.agente.nodos import escalar_caso, validar_politicas
 
 import pytest
-from src.agente.nodos import decidir_tras_validacion
+from src.agente.nodos import decidir_tras_validacion, preparar_despacho
 from src.politicas.parametros import MAX_REINTENTOS
 from src.politicas.resultado import permitida, requiere_aprobacion, rechazada, informacion_insuficiente
 from src.agente.orquestador import crear_orquestador
@@ -249,10 +249,10 @@ def test_preparar_despacho_multipropuesta():
         ],
         "resultados_validacion": [
             Resultado(
-                decision="rechazada",
-                ruta="rechazar",
-                politica_id="POL-01.T1",
-                motivo="Atraso insuficiente"
+                decision="requiere_aprobacion",
+                ruta="aprobar",
+                politica_id="POL-01.TOPE",
+                motivo="Reembolso admitido; requiere aprobación humana."
             ),
             Resultado(
                 decision="permitida",
@@ -270,7 +270,7 @@ def test_preparar_despacho_multipropuesta():
 
     assert tareas[0]["indice"] == 0
     assert tareas[0]["propuesta"]["accion"] == "issue_refund"
-    assert tareas[0]["ruta"] == "rechazar"
+    assert tareas[0]["ruta"] == "aprobar"
     assert tareas[0]["estado"] == "pendiente"
 
     assert tareas[1]["indice"] == 1
@@ -278,7 +278,7 @@ def test_preparar_despacho_multipropuesta():
     assert tareas[1]["ruta"] == "escalar"
     assert tareas[1]["estado"] == "pendiente"
 
-    assert tareas[0]["resultado"].politica_id == "POL-01.T1"
+    assert tareas[0]["resultado"].politica_id == "POL-01.TOPE"
     assert tareas[1]["resultado"].politica_id == "POL-05"
 
 
@@ -486,3 +486,13 @@ def test_loop_corrige_en_el_segundo_intento():
     assert len(final["tareas_despacho"]) == 1
     assert final["tareas_despacho"][0]["ruta"] == "registrar"
     assert final["stop_reason"] == "final"
+
+
+def test_preparar_despacho_no_acepta_rechazos():
+    estado = {
+        "propuestas": [{"accion": "issue_refund", "datos": {}}],
+         "resultados_validacion": [rechazada("POL-01.T1", "Atraso insuficiente")],
+    }
+
+    with pytest.raises(ValueError, match="rechazar"):
+        preparar_despacho(estado)

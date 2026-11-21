@@ -112,6 +112,11 @@ def preparar_despacho(estado: EstadoAgente) -> dict:
     for asociacion in asociaciones:
         resultado = asociacion["resultado"]
 
+        if resultado.ruta == "rechazar":
+            raise ValueError(
+                f"preparar_despacho recibió una propuesta con ruta rechazar: {asociacion['propuesta']['accion']}"
+            )
+
         tarea = {
             "indice": asociacion["indice"],
             "propuesta": asociacion["propuesta"],
