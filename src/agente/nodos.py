@@ -20,46 +20,8 @@ def analizar_reclamo(estado: EstadoAgente) -> dict:
     if contexto is None:
         raise ValueError("No se encontró la reseña en PostgreSQL")
 
-    # El contexto real contiene los datos dentro de "review".
-    resena = contexto["review"]
-    calificacion = resena["score"]
-
-    # Simulamos la decisión que posteriormente tomará el LLM.
-    if calificacion <= 2:
-        accion = "issue_refund"
-    else:
-        accion = "close_without_action"
-
-    return {"accion_propuesta": accion}
-
-
-def validar_propuesta(estado: EstadoAgente) -> dict:
-    accion = estado["accion_propuesta"]
-
-    # Acciones permitidas en el MVP.
-    acciones_permitidas = {
-        "issue_refund",
-        "reship_items",
-        "flag_seller",
-        "draft_customer_reply",
-        "escalate_to_human",
-        "close_without_action"
-    }
-
-    # Comprobamos si la acción propuesta está permitida.
-    es_valida = accion in acciones_permitidas
-
-    return {"resultado_validacion": es_valida}
-
-
-def decidir_siguiente_paso(estado: EstadoAgente) -> str:
-    # Consultamos el resultado de la validación.
-    es_valida = estado["resultado_validacion"]
-
-    if es_valida is True:
-        return "propuesta_valida"
-    else:
-        return "propuesta_invalida"
+    # Sin LLM todavía: no propone nada (el nodo de Gemini lo reemplaza).
+    return {"propuestas": []}
 
 
 def decidir_segun_contexto(estado: EstadoAgente) -> str:
@@ -106,18 +68,6 @@ def validar_politicas(estado: EstadoAgente) -> dict:
 
     # LangGraph incorpora los resultados al estado.
     return {"resultados_validacion": resultados, "intentos": intentos, "rechazos_previos": notas}
-
-
-
-def identificar_rutas_politicas(estado: EstadoAgente) -> list[str]:
-    # Obtenemos los resultados del motor de políticas.
-    resultados = estado.get("resultados_validacion", [])
-
-    # Extraemos las rutas sin duplicarlas.
-    rutas = {resultado.ruta for resultado in resultados}
-
-    # Ordenamos para obtener un resultado predecible.
-    return sorted(rutas)
 
 
 def asociar_propuestas_resultados(estado: EstadoAgente) -> list[dict]:

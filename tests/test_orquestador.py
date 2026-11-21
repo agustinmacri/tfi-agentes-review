@@ -3,78 +3,13 @@ from src.agente.orquestador import agente
 
 from langgraph.graph import StateGraph, START, END
 from src.agente.estado import EstadoAgente
-from src.agente.nodos import validar_propuesta, decidir_siguiente_paso, escalar_caso, validar_politicas
+from src.agente.nodos import escalar_caso, validar_politicas
 
 import pytest
 from src.agente.nodos import decidir_tras_validacion
 from src.politicas.parametros import MAX_REINTENTOS
 from src.politicas.resultado import permitida, requiere_aprobacion, rechazada, informacion_insuficiente
-
-
-def test_reclamo_con_propuesta_valida():
-    # Utilizamos una reseña real del dataset Olist.
-    estado_inicial = {
-        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
-        "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
-    }
-
-    # Ejecutamos el workflow completo con LangGraph.
-    estado_final = agente.invoke(estado_inicial)
-
-    # Verificamos que se haya recuperado el contexto real.
-    contexto = estado_final["contexto_caso"]
-
-    assert contexto is not None
-    assert contexto["review"]["score"] == 1
-
-    # El pedido todavía estaba en camino cuando se escribió la reseña.
-    assert contexto["orders"][0]["order_status"] == "shipped"
-
-    # Verificamos la propuesta simulada y su validación básica.
-    assert estado_final["accion_propuesta"] == "issue_refund"
-    assert estado_final["resultado_validacion"] is True
-
-
-
-def test_reclamo_con_propuesta_invalida():
-
-    # Simulamos una propuesta incorrecta del LLM.
-    def proponer_accion_invalida(estado: EstadoAgente) -> dict:
-        return {"accion_propuesta": "accion_inexistente"}
-
-    # Construimos un grafo reducido para la prueba.
-    grafo = StateGraph(EstadoAgente)
-
-    grafo.add_node("proponer_accion", proponer_accion_invalida)
-    grafo.add_node("validar_propuesta", validar_propuesta)
-
-    grafo.add_edge(START, "proponer_accion")
-    grafo.add_edge("proponer_accion", "validar_propuesta")
-
-    grafo.add_conditional_edges(
-        "validar_propuesta",
-        decidir_siguiente_paso,
-        {
-            "propuesta_valida": END,
-            "propuesta_invalida": END
-        }
-    )
-
-    agente_prueba = grafo.compile()
-
-    estado_inicial: EstadoAgente = {
-        "id_resena": "REV001",
-        "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
-    }
-
-    estado_final = agente_prueba.invoke(estado_inicial)
-
-    assert estado_final["accion_propuesta"] == "accion_inexistente"
-    assert estado_final["resultado_validacion"] is False
+from src.agente.orquestador import crear_orquestador
 
 
 def test_resena_inexistente():
@@ -82,8 +17,6 @@ def test_resena_inexistente():
     estado_inicial = {
         "id_resena": "RESENA_INEXISTENTE",
         "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
     }
 
     # Ejecutamos el orquestador completo.
@@ -93,8 +26,7 @@ def test_resena_inexistente():
     assert estado_final["contexto_caso"] is None
 
     # El análisis y la validación no se ejecutaron.
-    assert estado_final["accion_propuesta"] is None
-    assert estado_final["resultado_validacion"] is None
+    assert "resultados_validacion" not in estado_final
 
 
 
@@ -140,24 +72,6 @@ def test_validar_politicas_con_contexto_real():
     assert resultados[0].decision == "permitida"
     assert resultados[0].ruta == "escalar"
     assert resultados[0].politica_id == "POL-05"
-
-
-def test_identificar_rutas_politicas():
-    from src.agente.nodos import identificar_rutas_politicas
-    from src.politicas.resultado import permitida, requiere_aprobacion, rechazada
-
-    estado = {
-        "resultados_validacion": [
-            permitida("TEST-01", "Acción permitida"),
-            requiere_aprobacion("TEST-02", "Requiere autorización"),
-            rechazada("TEST-03", "Acción rechazada"),
-            permitida("TEST-04", "Otra acción permitida")
-        ]
-    }
-
-    rutas = identificar_rutas_politicas(estado)
-
-    assert rutas == ["aprobar", "rechazar", "registrar"]
 
 
 def test_asociar_propuestas_resultados():
@@ -238,16 +152,11 @@ def test_orquestador_con_politicas_reales():
 
     agente_prueba = crear_orquestador(
         funcion_analisis=analizador_de_prueba,
-        funcion_validacion=validar_politicas,
-        funcion_enrutamiento=finalizar_validacion,
-        mapa_rutas={"validacion_completada": END}
     )
 
     estado_inicial = {
         "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
         "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
     }
 
     estado_final = agente_prueba.invoke(estado_inicial)
@@ -304,21 +213,11 @@ def test_orquestador_con_multiples_propuestas():
             ]
         }
 
-    def finalizar_validacion(estado):
-        return "validacion_completada"
-
-    agente_prueba = crear_orquestador(
-        funcion_analisis=analizador_de_prueba,
-        funcion_validacion=validar_politicas,
-        funcion_enrutamiento=finalizar_validacion,
-        mapa_rutas={"validacion_completada": END}
-    )
+    agente_prueba = crear_orquestador(funcion_analisis=analizador_de_prueba)
 
     estado_inicial = {
         "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
         "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
     }
 
     estado_final = agente_prueba.invoke(estado_inicial)
@@ -383,7 +282,7 @@ def test_preparar_despacho_multipropuesta():
     assert tareas[1]["resultado"].politica_id == "POL-05"
 
 
-def test_orquestador_con_despachador():
+def test_loop_agota_reintentos_y_escala():
     from src.agente.orquestador import crear_orquestador
     from src.agente.nodos import validar_politicas, preparar_despacho
 
@@ -421,38 +320,24 @@ def test_orquestador_con_despachador():
             ]
         }
 
-    def finalizar_validacion(estado):
-        return "validacion_completada"
-
-    agente_prueba = crear_orquestador(
-        funcion_analisis=analizador_de_prueba,
-        funcion_validacion=validar_politicas,
-        funcion_enrutamiento=finalizar_validacion,
-        mapa_rutas={
-            "validacion_completada": "preparar_despacho"
-        },
-        funcion_despacho=preparar_despacho
-    )
+    agente_prueba = crear_orquestador(funcion_analisis=analizador_de_prueba)
 
     estado_inicial = {
         "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
         "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None
     }
 
     estado_final = agente_prueba.invoke(estado_inicial)
     tareas = estado_final["tareas_despacho"]
 
-    assert len(tareas) == 2
+    assert estado_final["intentos"] == 3
+    assert len(estado_final["rechazos_previos"]) == 3
+    assert estado_final["stop_reason"] == "max_reintentos"
 
-    assert tareas[0]["propuesta"]["accion"] == "issue_refund"
-    assert tareas[0]["resultado"].decision == "rechazada"
-    assert tareas[0]["ruta"] == "rechazar"
-
-    assert tareas[1]["propuesta"]["accion"] == "escalate_to_human"
-    assert tareas[1]["resultado"].decision == "permitida"
-    assert tareas[1]["ruta"] == "escalar"
+    tareas = estado_final["tareas_despacho"]
+    assert len(tareas) == 1
+    assert tareas[0]["ruta"] == "escalar"
+    assert tareas[0]["motivo"] == "reintentos_agotados"
 
     assert all(tarea["estado"] == "pendiente" for tarea in tareas)
 
@@ -558,3 +443,45 @@ def test_validar_politicas_sin_propuestas(monkeypatch):
     nota = cambios["rechazos_previos"][0]
     assert nota["accion"] == "ninguna"
     assert nota["politica_id"] == "SIN_PROPUESTAS"
+
+
+
+
+
+def test_loop_corrige_en_el_segundo_intento():
+    ID_RESENA = "00397dc753e8c52a2dd4d73a20b88ae7"
+
+    def llm_falso(estado):
+        order_id = estado["contexto_caso"]["orders"][0]["order_id"]
+
+        if estado.get("intentos", 0) == 0:
+            # Lap 1: total refund WITH item_ids → T4 rejects it
+            return {"propuestas": [{
+                "accion": "issue_refund",
+                "datos": {
+                    "tipo_reclamo": "no_recibido",
+                    "justificacion": "El cliente dice que el pedido no llegó todavía.",
+                    "order_id": order_id,
+                    "tipo_reembolso": "total",
+                    "item_ids": [1],
+                },
+            }]}
+
+        # Lap 2: just a reply → allowed
+        return {"propuestas": [{
+            "accion": "draft_customer_reply",
+            "datos": {
+                "tipo_reclamo": "no_recibido",
+                "justificacion": "Responder al cliente sobre el estado del pedido.",
+                "texto_respuesta": "Olá! Estamos verificando o status do seu pedido.",
+            },
+        }]}
+
+    agente = crear_orquestador(funcion_analisis=llm_falso)
+    final = agente.invoke({"id_resena": ID_RESENA, "contexto_caso": None})
+
+    assert final["intentos"] == 2
+    assert len(final["rechazos_previos"]) == 1
+    assert final["rechazos_previos"][0]["politica_id"] == "POL-01.T4"
+    assert len(final["tareas_despacho"]) == 1
+    assert final["tareas_despacho"][0]["ruta"] == "registrar"
