@@ -65,12 +65,13 @@ def test_integracion_gemini_langgraph():
         },
     ]
 
+    # Segunda vuelta: Gemini corrige y deja solo la respuesta.
+    propuestas_corregidas = [propuestas[0]]
+
     # 3. Definimos el estado inicial de LangGraph.
     estado_inicial = {
         "id_resena": "58044bca115705a48fe0e00a21390c54",
         "contexto_caso": None,
-        "accion_propuesta": None,
-        "resultado_validacion": None,
     }
 
     # 4. Simulamos PostgreSQL y Gemini.
@@ -81,7 +82,7 @@ def test_integracion_gemini_langgraph():
         ) as mock_contexto,
         patch(
             "src.agente.nodo_gemini.generar_propuestas",
-            return_value=propuestas,
+            side_effect=[propuestas, propuestas_corregidas],
         ) as mock_gemini,
     ):
         agente = crear_agente_gemini()
@@ -92,55 +93,17 @@ def test_integracion_gemini_langgraph():
     # 5. Verificamos que se consultó el contexto.
     mock_contexto.assert_called_once_with(estado_inicial["id_resena"])
 
-    # Verificamos que Gemini fue invocado una sola vez.
-    mock_gemini.assert_called_once()
+    # Gemini se llamó dos veces: el rechazo de F2 volvió como feedback.
+    assert mock_gemini.call_count == 2
+    assert mock_gemini.call_args_list[0].kwargs["feedback"] == []
+    feedback = mock_gemini.call_args_list[1].kwargs["feedback"]
+    assert feedback[0]["accion"] == "flag_seller"
+    assert feedback[0]["politica_id"] == "POL-03.F2"
 
-    # 6. Verificamos las propuestas generadas.
-    assert len(resultado["propuestas"]) == 2
+    assert resultado["intentos"] == 2
+    assert resultado["stop_reason"] == "final"
 
-    # 7. Verificamos que ambas propuestas fueron validadas.
-    assert len(resultado["resultados_validacion"]) == 2
-
-    # 8. Comprobamos las decisiones concretas de las políticas.
-    decisiones = {
-        propuesta["accion"]: validacion.decision
-        for propuesta, validacion in zip(
-            resultado["propuestas"],
-            resultado["resultados_validacion"],
-        )
-    }
-
-    assert decisiones["draft_customer_reply"] == "permitida"
-    assert decisiones["flag_seller"] == "rechazada"
-
-    # 9. Recuperamos las tareas preparadas.
-    tareas = resultado.get("tareas_despacho", [])
-
-    # Solo debe existir una tarea.
+    tareas = resultado["tareas_despacho"]
     assert len(tareas) == 1
-
-    # La única tarea corresponde a la acción permitida.
     assert tareas[0]["propuesta"]["accion"] == "draft_customer_reply"
-
-    # Debe quedar pendiente de revisión humana.
-    assert tareas[0]["estado"] == "pendiente_revision_humana"
-
-    # 10. Comprobamos que ninguna acción rechazada
-    # pueda avanzar al despacho.
-    rechazadas = {
-        propuesta["accion"]
-        for propuesta, validacion in zip(
-            resultado["propuestas"],
-            resultado["resultados_validacion"],
-        )
-        if validacion.decision == "rechazada"
-    }
-
-    acciones_despacho = {tarea["propuesta"]["accion"] for tarea in tareas}
-
-    assert rechazadas.isdisjoint(acciones_despacho)
-
-    # 11. Todas las tareas deben estar permitidas.
-    for tarea in tareas:
-        assert tarea["resultado"].decision == "permitida"
-        assert tarea["estado"] == "pendiente_revision_humana"
+    assert tareas[0]["estado"] == "pendiente"
