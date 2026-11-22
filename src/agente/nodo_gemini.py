@@ -17,7 +17,7 @@ def analizar_reclamo_con_gemini(
         raise ValueError("No se puede analizar un reclamo sin contexto")
 
     # 2. Consultar a Gemini.
-    propuestas = generar_propuestas(contexto)
-
+    propuestas = generar_propuestas(contexto, feedback=estado.get("rechazos_previos", []))
+        
     # 3. Devolver las propuestas al estado.
     return {"propuestas": propuestas}

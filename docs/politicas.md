@@ -59,7 +59,7 @@ Después, `validar_caso` aplica las reglas entre acciones del mismo caso (R3).
 | `MIN_MUESTRA_FLAG` | 20 | Datos mínimos para señalar a un vendedor. |
 | `MULTIPLO_TASA_FLAG` | 2.0 | Cuántas veces peor que la plataforma tiene que ser el vendedor. |
 | `LARGO_MAX_RESPUESTA` | 1000 | Caracteres máximos de la respuesta al cliente. |
-| `MAX_REINTENTOS` | 2 | Correcciones del LLM antes de escalar (G-05; todavía no se usa). |
+| `MAX_REINTENTOS` | 2 | Correcciones del LLM antes de escalar el caso (G-05): hasta 3 propuestas en total. |
 
 ## Reglas generales
 
@@ -68,7 +68,8 @@ Después, `validar_caso` aplica las reglas entre acciones del mismo caso (R3).
 | G-01 | El pedido, los ítems o el vendedor no pertenecen al caso. | `rechazada` |
 | G-02 | La reseña no tiene pedidos y la acción no es responder ni escalar. | `informacion_insuficiente` |
 | G-04 | La misma acción ya se registró para el caso. | **Pendiente**: requiere que el agente escriba en `app.actions`. |
-| G-05 | Máximo de correcciones del LLM. | **Pendiente**: parámetro definido, falta el loop del agente. |
+| G-05 | El LLM agotó `MAX_REINTENTOS` correcciones y todavía hay rechazos (ruta `rechazar`) o no propuso nada. | El caso completo se escala a una persona, con el historial de rechazos (`escalar_caso`). |
+| SIN_PROPUESTAS | El LLM no propuso ninguna acción. | Cuenta como rechazo: el LLM recibe el aviso y vuelve a proponer. |
 
 ## POL-01 · `issue_refund`
 
