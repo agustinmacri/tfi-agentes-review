@@ -3,6 +3,8 @@ from langgraph.graph import StateGraph, START, END
 
 from src.agente.estado import EstadoAgente
 
+from src.agente.hitl import revisar_tareas_humanas
+
 from src.agente.nodos import (
     cargar_contexto,
     analizar_reclamo,
@@ -14,7 +16,7 @@ from src.agente.nodos import (
 )
 
 
-def crear_orquestador(funcion_analisis=analizar_reclamo):
+def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None):
     grafo = StateGraph(EstadoAgente)
 
     # Nodos
@@ -36,10 +38,17 @@ def crear_orquestador(funcion_analisis=analizar_reclamo):
         "despachar": "preparar_despacho",
         "agotado": "escalar_caso",
     })
-    grafo.add_edge("preparar_despacho", END)
-    grafo.add_edge("escalar_caso", END)
 
-    return grafo.compile()
+    if checkpointer is None:
+        grafo.add_edge("preparar_despacho", END)
+        grafo.add_edge("escalar_caso", END)
+    else:
+        grafo.add_node("revisar_tareas_humanas", revisar_tareas_humanas)
+        grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
+        grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
+        grafo.add_edge("revisar_tareas_humanas", END)
+
+    return grafo.compile(checkpointer=checkpointer)
 
 
 # Creamos la instancia principal del orquestador.
