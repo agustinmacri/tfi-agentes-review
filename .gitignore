@@ -17,3 +17,8 @@ venv/
 # macOS / VS Code
 .DS_Store
 .vscode/
+
+# Benchmark: resultados generados localmente
+benchmark/results.json
+benchmark/metrics_results.json
+benchmark/run_metadata.json

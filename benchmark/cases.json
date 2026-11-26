@@ -1,0 +1,108 @@
+[
+    {
+        "case_id": "B01",
+        "review_id": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "description": "Pedido no recibido con 2 dias de atraso",
+        "expected_delay_days": 2,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["draft_customer_reply"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "flag_seller",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "flag_seller": "aprobar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": ["atraso"],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B02",
+        "review_id": "0cb2d7fbb08a0101626ab961a0be6557",
+        "description": "Pedido demorado 6 dias",
+        "expected_delay_days": 6,
+        "acceptable_claim_types": ["demora", "no_recibido"],
+        "required_any_of": ["draft_customer_reply"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B03",
+        "review_id": "20dad9432bd4ebc622d01c4e7ecb03b9",
+        "description": "Pedido no recibido con 7 dias de atraso",
+        "expected_delay_days": 7,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": 116.62,
+        "allowed_refund_types": ["total"],
+        "expected_reship_item_ids": [1]
+    },
+    {
+        "case_id": "B04",
+        "review_id": "6df44a385888f80408015d7e82267506",
+        "description": "Pedido no recibido con 8 dias de atraso",
+        "expected_delay_days": 8,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "flag_seller": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": ["atraso"],
+        "expected_refund_amount": 82.77,
+        "allowed_refund_types": ["total"],
+        "expected_reship_item_ids": [1, 2, 3]
+    }
+]
