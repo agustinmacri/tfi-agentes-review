@@ -32,7 +32,11 @@ def test_revisar_tarea_de_aprobacion_registra_decision(monkeypatch, decision):
 
     cambios = hitl.revisar_tareas_humanas(estado)
 
-    assert cambios == {"decisiones_humanas": [{"posicion": 0, "decision": decision}]}
+    estado_esperado = {"aprobar": "aprobada", "rechazar": "rechazada"}[decision]
+    assert cambios == {
+        "decisiones_humanas": [{"posicion": 0, "decision": decision}],
+        "tareas_despacho": [{"ruta": "aprobar", "estado": estado_esperado}],
+    }
 
 def test_revisar_aprobaciones_multiples_registra_una_decision_por_tarea(
     monkeypatch,
@@ -79,7 +83,13 @@ def test_revisar_aprobaciones_multiples_registra_una_decision_por_tarea(
 
     cambios = hitl.revisar_tareas_humanas(estado)
 
-    assert cambios == {"decisiones_humanas": decisiones}
+    assert cambios["decisiones_humanas"] == decisiones
+    assert [tarea["estado"] for tarea in cambios["tareas_despacho"]] == [
+        "pendiente",
+        "aprobada",
+        "rechazada",
+    ]
+    assert estado["tareas_despacho"][1]["estado"] == "pendiente"
 
 
 def _capturar_hoja(monkeypatch, estado):
@@ -88,9 +98,9 @@ def _capturar_hoja(monkeypatch, estado):
 
     def responder_revision(datos_para_revision):
         vistas.append(datos_para_revision)
+        decision_por_ruta = {"aprobar": "aprobar", "escalar": "confirmar_escalamiento"}
         decisiones = [
-            {"posicion": tarea["posicion"], "decision": "confirmar_escalamiento"
-             if tarea["ruta"] == "escalar" else "aprobar"}
+            {"posicion": tarea["posicion"], "decision": decision_por_ruta[tarea["ruta"]]}
             for tarea in datos_para_revision["tareas_humanas"]
         ]
         return {"decisiones": decisiones}
@@ -142,7 +152,7 @@ def test_hoja_de_escalamiento_del_caso_muestra_historial(monkeypatch):
     assert hoja == [{
         "posicion": 0,
         "ruta": "escalar",
-        "motivo": "reintentos_agotados",
+        "motivo_escalamiento": "reintentos_agotados",
         "rechazos_previos": rechazos,
         "propuestas": propuestas,
     }]

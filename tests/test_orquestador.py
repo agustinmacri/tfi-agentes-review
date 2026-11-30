@@ -543,7 +543,7 @@ def test_hitl_pausa_el_grafo_al_escalar_por_reintentos_agotados():
     tareas_humanas = interrupciones[0].value["tareas_humanas"]
     assert len(tareas_humanas) == 1
     assert tareas_humanas[0]["ruta"] == "escalar"
-    assert tareas_humanas[0]["motivo"] == "reintentos_agotados"
+    assert tareas_humanas[0]["motivo_escalamiento"] == "reintentos_agotados"
     assert len(tareas_humanas[0]["rechazos_previos"]) == 3
     assert [p["accion"] for p in tareas_humanas[0]["propuestas"]] == [
         "issue_refund",
@@ -586,6 +586,7 @@ def test_hitl_reanuda_el_grafo_desde_el_checkpoint():
     assert agente_prueba.get_state(config).values["decisiones_humanas"] == [
         {"posicion": 0, "decision": "confirmar_escalamiento"}
     ]
+    assert resultado["tareas_despacho"][0]["estado"] == "escalada"
 
 
 def test_hitl_permite_corregir_una_decision_invalida():
@@ -639,7 +640,6 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
     dsn = os.environ.get("HITL_TEST_POSTGRES_DSN")
     if not dsn:
         pytest.skip("Definí HITL_TEST_POSTGRES_DSN para probar PostgreSQL.")
-
 
     @contextmanager
     def abrir_checkpointer():

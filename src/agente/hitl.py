@@ -10,12 +10,16 @@ def crear_serializador():
     )
 
 
+# Rutas que necesitan una persona; las posiciones de la hoja cuentan solo estas tareas.
+RUTAS_HUMANAS = ("aprobar", "escalar")
+
+
 def obtener_tareas_humanas(tareas):
     """Devuelve las tareas de despacho que requieren intervención humana."""
     return [
         tarea
         for tarea in tareas
-        if tarea["ruta"] in ("aprobar", "escalar")
+        if tarea["ruta"] in RUTAS_HUMANAS
     ]
 
 
@@ -25,7 +29,7 @@ def armar_hoja_de_revision(posicion, tarea):
 
     # Escalamiento del caso completo: el historial de rechazos y el último intento.
     if "rechazos_previos" in tarea:
-        hoja["motivo"] = tarea.get("motivo")
+        hoja["motivo_escalamiento"] = tarea.get("motivo")
         hoja["rechazos_previos"] = tarea["rechazos_previos"]
         hoja["propuestas"] = tarea.get("propuestas", [])
         return hoja
@@ -41,11 +45,29 @@ def armar_hoja_de_revision(posicion, tarea):
     return hoja
 
 
+ESTADO_POR_DECISION = {
+    "aprobar": "aprobada",
+    "rechazar": "rechazada",
+    "confirmar_escalamiento": "escalada",
+}
+
+
+def aplicar_decisiones(tareas, decisiones):
+    """Copia las tareas con el estado que eligió la persona; posicion cuenta solo las tareas humanas."""
+    indices_humanos = [
+        indice for indice, tarea in enumerate(tareas)
+        if tarea["ruta"] in RUTAS_HUMANAS
+    ]
+    nuevas = [dict(tarea) for tarea in tareas]
+    for item in decisiones:
+        nuevas[indices_humanos[item["posicion"]]]["estado"] = ESTADO_POR_DECISION[item["decision"]]
+    return nuevas
+
+
 def revisar_tareas_humanas(estado):
     """Pausa el flujo cuando hay tareas que requieren revisión humana."""
-    tareas_humanas = obtener_tareas_humanas(
-        estado.get("tareas_despacho", [])
-    )
+    tareas = estado.get("tareas_despacho", [])
+    tareas_humanas = obtener_tareas_humanas(tareas)
     if not tareas_humanas:
         return {}
 
@@ -59,9 +81,12 @@ def revisar_tareas_humanas(estado):
     while True:
         respuesta = interrupt(datos_revision)
         try:
-            return validar_respuesta_humana(respuesta, tareas_humanas)
+            cambios = validar_respuesta_humana(respuesta, tareas_humanas)
         except ValueError as error:
             datos_revision = {**datos_revision, "error": str(error)}
+            continue
+        cambios["tareas_despacho"] = aplicar_decisiones(tareas, cambios["decisiones_humanas"])
+        return cambios
 
 
 def validar_respuesta_humana(respuesta, tareas_humanas):
