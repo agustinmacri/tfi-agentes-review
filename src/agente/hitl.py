@@ -1,5 +1,14 @@
 
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import interrupt
+
+
+def crear_serializador():
+    """Serializador de checkpoints que permite recuperar los Resultado guardados."""
+    return JsonPlusSerializer(
+        allowed_msgpack_modules=[("src.politicas.resultado", "Resultado")],
+    )
+
 
 def obtener_tareas_humanas(tareas):
     """Devuelve las tareas de despacho que requieren intervención humana."""
@@ -8,6 +17,29 @@ def obtener_tareas_humanas(tareas):
         for tarea in tareas
         if tarea["ruta"] in ("aprobar", "escalar")
     ]
+
+
+def armar_hoja_de_revision(posicion, tarea):
+    """Lo que ve la persona de cada tarea."""
+    hoja = {"posicion": posicion, "ruta": tarea["ruta"]}
+
+    # Escalamiento del caso completo: el historial de rechazos y el último intento.
+    if "rechazos_previos" in tarea:
+        hoja["motivo"] = tarea.get("motivo")
+        hoja["rechazos_previos"] = tarea["rechazos_previos"]
+        hoja["propuestas"] = tarea.get("propuestas", [])
+        return hoja
+
+    # Tarea por propuesta: la propuesta y lo que dijo la política.
+    hoja["propuesta"] = tarea.get("propuesta")
+    resultado = tarea.get("resultado")
+    if resultado is not None:
+        hoja["politica_id"] = resultado.politica_id
+        hoja["motivo"] = resultado.motivo
+        if resultado.monto_calculado is not None:
+            hoja["monto_calculado"] = resultado.monto_calculado
+    return hoja
+
 
 def revisar_tareas_humanas(estado):
     """Pausa el flujo cuando hay tareas que requieren revisión humana."""
@@ -19,12 +51,7 @@ def revisar_tareas_humanas(estado):
 
     datos_revision = {
         "tareas_humanas": [
-            {
-                "posicion": posicion,
-                "ruta": tarea["ruta"],
-                "motivo": tarea.get("motivo"),
-                "propuesta": tarea.get("propuesta"),
-            }
+            armar_hoja_de_revision(posicion, tarea)
             for posicion, tarea in enumerate(tareas_humanas)
         ],
     }
@@ -38,54 +65,39 @@ def revisar_tareas_humanas(estado):
 
 
 def validar_respuesta_humana(respuesta, tareas_humanas):
+    """Exige {"decisiones": [{"posicion", "decision"}, ...]}, una por tarea."""
     if not isinstance(respuesta, dict):
         raise ValueError("La respuesta humana debe ser un diccionario.")
 
-    if "decisiones" in respuesta:
-        decisiones = respuesta["decisiones"]
-        if not isinstance(decisiones, list) or len(decisiones) != len(tareas_humanas):
-            raise ValueError("Se requiere una decisión por cada tarea humana.")
+    decisiones = respuesta.get("decisiones")
+    if not isinstance(decisiones, list) or len(decisiones) != len(tareas_humanas):
+        raise ValueError("Se requiere una decisión por cada tarea humana.")
 
-        permitidas_por_ruta = {
-            "aprobar": ("aprobar", "rechazar"),
-            "escalar": ("confirmar_escalamiento",),
-        }
-        posiciones_vistas = set()
-        decisiones_validadas = []
+    permitidas_por_ruta = {
+        "aprobar": ("aprobar", "rechazar"),
+        "escalar": ("confirmar_escalamiento",),
+    }
+    posiciones_vistas = set()
+    decisiones_validadas = []
 
-        for item in decisiones:
-            if not isinstance(item, dict):
-                raise ValueError("Cada decisión debe ser un diccionario.")
+    for item in decisiones:
+        if not isinstance(item, dict):
+            raise ValueError("Cada decisión debe ser un diccionario.")
 
-            posicion = item.get("posicion")
-            if (
-                type(posicion) is not int
-                or not 0 <= posicion < len(tareas_humanas)
-                or posicion in posiciones_vistas
-            ):
-                raise ValueError("La posición de la tarea es inválida o está repetida.")
+        posicion = item.get("posicion")
+        if (
+            type(posicion) is not int
+            or not 0 <= posicion < len(tareas_humanas)
+            or posicion in posiciones_vistas
+        ):
+            raise ValueError("La posición de la tarea es inválida o está repetida.")
 
-            ruta = tareas_humanas[posicion]["ruta"]
-            decision = item.get("decision")
-            if decision not in permitidas_por_ruta[ruta]:
-                raise ValueError("La decisión no corresponde a la ruta de la tarea.")
+        ruta = tareas_humanas[posicion]["ruta"]
+        decision = item.get("decision")
+        if decision not in permitidas_por_ruta[ruta]:
+            raise ValueError("La decisión no corresponde a la ruta de la tarea.")
 
-            posiciones_vistas.add(posicion)
-            decisiones_validadas.append({"posicion": posicion, "decision": decision})
+        posiciones_vistas.add(posicion)
+        decisiones_validadas.append({"posicion": posicion, "decision": decision})
 
-        return {"decisiones_humanas": decisiones_validadas}
-
-    decision = respuesta.get("decision")
-    rutas = [tarea["ruta"] for tarea in tareas_humanas]
-
-    if rutas == ["aprobar"]:
-        decisiones_permitidas = ("aprobar", "rechazar")
-    elif all(ruta == "escalar" for ruta in rutas):
-        decisiones_permitidas = ("confirmar_escalamiento",)
-    else:
-        decisiones_permitidas = ()
-
-    if decision not in decisiones_permitidas:
-        raise ValueError("La decisión humana no corresponde a las tareas pendientes.")
-
-    return {"decision_humana": decision}
+    return {"decisiones_humanas": decisiones_validadas}

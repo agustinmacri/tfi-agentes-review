@@ -516,12 +516,9 @@ def test_escalar_caso_mixto_cuenta_como_max_reintentos():
 
 def _crear_checkpointer_hitl():
     from langgraph.checkpoint.memory import InMemorySaver
-    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+    from src.agente.hitl import crear_serializador
 
-    serializador = JsonPlusSerializer(
-        allowed_msgpack_modules=[("src.politicas.resultado", "Resultado")],
-    )
-    return InMemorySaver(serde=serializador)
+    return InMemorySaver(serde=crear_serializador())
 
 
 def test_hitl_pausa_el_grafo_al_escalar_por_reintentos_agotados():
@@ -547,26 +544,13 @@ def test_hitl_pausa_el_grafo_al_escalar_por_reintentos_agotados():
     assert len(tareas_humanas) == 1
     assert tareas_humanas[0]["ruta"] == "escalar"
     assert tareas_humanas[0]["motivo"] == "reintentos_agotados"
+    assert len(tareas_humanas[0]["rechazos_previos"]) == 3
+    assert [p["accion"] for p in tareas_humanas[0]["propuestas"]] == [
+        "issue_refund",
+        "escalate_to_human",
+    ]
 
-@pytest.mark.parametrize(
-    ("respuesta", "campo", "valor_esperado"),
-    [
-        (
-            {"decision": "confirmar_escalamiento"},
-            "decision_humana",
-            "confirmar_escalamiento",
-        ),
-        (
-            {"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]},
-            "decisiones_humanas",
-            [{"posicion": 0, "decision": "confirmar_escalamiento"}],
-        ),
-    ],
-    ids=["decision-singular", "decisiones-por-tarea"],
-)
-def test_hitl_reanuda_el_grafo_desde_el_checkpoint(
-    respuesta, campo, valor_esperado
-):
+def test_hitl_reanuda_el_grafo_desde_el_checkpoint():
     from langgraph.types import Command
 
     llamadas_al_analizador = 0
@@ -591,7 +575,7 @@ def test_hitl_reanuda_el_grafo_desde_el_checkpoint(
     assert llamadas_al_analizador == 3
 
     resultado = agente_prueba.invoke(
-        Command(resume=respuesta),
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
         config=config,
     )
 
@@ -599,7 +583,9 @@ def test_hitl_reanuda_el_grafo_desde_el_checkpoint(
     assert resultado["stop_reason"] == "max_reintentos"
     assert resultado["tareas_despacho"][0]["ruta"] == "escalar"
     assert llamadas_al_analizador == 3
-    assert agente_prueba.get_state(config).values[campo] == valor_esperado
+    assert agente_prueba.get_state(config).values["decisiones_humanas"] == [
+        {"posicion": 0, "decision": "confirmar_escalamiento"}
+    ]
 
 
 def test_hitl_permite_corregir_una_decision_invalida():
@@ -619,7 +605,7 @@ def test_hitl_permite_corregir_una_decision_invalida():
     assert len(pausado.get("__interrupt__", ())) == 1
 
     segunda_pausa = agente_prueba.invoke(
-        Command(resume={"decision": "aprobar"}),
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "aprobar"}]}),
         config=config,
     )
 
@@ -627,16 +613,16 @@ def test_hitl_permite_corregir_una_decision_invalida():
     assert len(interrupciones) == 1
     assert interrupciones[0].value["error"]
     assert interrupciones[0].value["tareas_humanas"][0]["ruta"] == "escalar"
-    assert "decision_humana" not in agente_prueba.get_state(config).values
+    assert "decisiones_humanas" not in agente_prueba.get_state(config).values
 
     agente_prueba.invoke(
-        Command(resume={"decision": "confirmar_escalamiento"}),
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
         config=config,
     )
 
     checkpoint = agente_prueba.get_state(config)
     assert checkpoint.next == ()
-    assert checkpoint.values["decision_humana"] == "confirmar_escalamiento"
+    assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
 
 def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
     import os
@@ -645,24 +631,22 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
 
     import psycopg
     from langgraph.checkpoint.postgres import PostgresSaver
-    from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
     from langgraph.types import Command
     from psycopg.rows import dict_row
+
+    from src.agente.hitl import crear_serializador
 
     dsn = os.environ.get("HITL_TEST_POSTGRES_DSN")
     if not dsn:
         pytest.skip("Definí HITL_TEST_POSTGRES_DSN para probar PostgreSQL.")
 
-    serializador = JsonPlusSerializer(
-        allowed_msgpack_modules=[("src.politicas.resultado", "Resultado")],
-    )
 
     @contextmanager
     def abrir_checkpointer():
         with psycopg.connect(
             dsn, autocommit=True, prepare_threshold=0, row_factory=dict_row
         ) as conexion:
-            yield PostgresSaver(conexion, serde=serializador)
+            yield PostgresSaver(conexion, serde=crear_serializador())
 
     config = {"configurable": {"thread_id": f"hitl-postgres-{uuid4()}"}}
     estado_inicial = {
@@ -687,10 +671,10 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
         assert agente.get_state(config).next == ("revisar_tareas_humanas",)
 
         agente.invoke(
-            Command(resume={"decision": "confirmar_escalamiento"}),
+            Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
             config=config,
         )
 
         checkpoint = agente.get_state(config)
         assert checkpoint.next == ()
-        assert checkpoint.values["decision_humana"] == "confirmar_escalamiento"
+        assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
