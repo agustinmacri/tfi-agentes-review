@@ -1,6 +1,10 @@
+from contextlib import contextmanager
 
+import psycopg
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.types import interrupt
+from psycopg.rows import dict_row
 
 
 def crear_serializador():
@@ -8,6 +12,16 @@ def crear_serializador():
     return JsonPlusSerializer(
         allowed_msgpack_modules=[("src.politicas.resultado", "Resultado")],
     )
+
+
+@contextmanager
+def abrir_checkpointer_postgres(dsn):
+    """PostgresSaver con la conexión que exige LangGraph y el serializador de Resultado.
+
+    from_conn_string() no acepta serde. Llamar .setup() una vez para crear las tablas.
+    """
+    with psycopg.connect(dsn, autocommit=True, prepare_threshold=0, row_factory=dict_row) as conexion:
+        yield PostgresSaver(conexion, serde=crear_serializador())
 
 
 # Rutas que necesitan una persona; las posiciones de la hoja cuentan solo estas tareas.
@@ -23,7 +37,7 @@ def obtener_tareas_humanas(tareas):
     ]
 
 
-def armar_hoja_de_revision(posicion, tarea):
+def _armar_hoja_de_revision(posicion, tarea):
     """Lo que ve la persona de cada tarea."""
     hoja = {"posicion": posicion, "ruta": tarea["ruta"]}
 
@@ -52,7 +66,7 @@ ESTADO_POR_DECISION = {
 }
 
 
-def aplicar_decisiones(tareas, decisiones):
+def _aplicar_decisiones(tareas, decisiones):
     """Copia las tareas con el estado que eligió la persona; posicion cuenta solo las tareas humanas."""
     indices_humanos = [
         indice for indice, tarea in enumerate(tareas)
@@ -65,7 +79,11 @@ def aplicar_decisiones(tareas, decisiones):
 
 
 def revisar_tareas_humanas(estado):
-    """Pausa el flujo cuando hay tareas que requieren revisión humana."""
+    """Pausa el flujo cuando hay tareas que requieren revisión humana.
+
+    Al reanudar, LangGraph vuelve a ejecutar este nodo desde el principio: no escribir en la
+    base acá (se duplicaría por cada reanudación). Eso va en un nodo posterior.
+    """
     tareas = estado.get("tareas_despacho", [])
     tareas_humanas = obtener_tareas_humanas(tareas)
     if not tareas_humanas:
@@ -73,7 +91,7 @@ def revisar_tareas_humanas(estado):
 
     datos_revision = {
         "tareas_humanas": [
-            armar_hoja_de_revision(posicion, tarea)
+            _armar_hoja_de_revision(posicion, tarea)
             for posicion, tarea in enumerate(tareas_humanas)
         ],
     }
@@ -85,7 +103,7 @@ def revisar_tareas_humanas(estado):
         except ValueError as error:
             datos_revision = {**datos_revision, "error": str(error)}
             continue
-        cambios["tareas_despacho"] = aplicar_decisiones(tareas, cambios["decisiones_humanas"])
+        cambios["tareas_despacho"] = _aplicar_decisiones(tareas, cambios["decisiones_humanas"])
         return cambios
 
 

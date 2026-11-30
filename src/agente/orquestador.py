@@ -16,7 +16,13 @@ from src.agente.nodos import (
 )
 
 
-def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None):
+def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, revision_humana=None):
+    # Por defecto hay revisión humana si hay checkpointer; la pausa necesita dónde guardar el caso.
+    if revision_humana is None:
+        revision_humana = checkpointer is not None
+    if revision_humana and checkpointer is None:
+        raise ValueError("La revisión humana necesita un checkpointer para pausar y reanudar.")
+
     grafo = StateGraph(EstadoAgente)
 
     # Nodos
@@ -39,14 +45,14 @@ def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None):
         "agotado": "escalar_caso",
     })
 
-    if checkpointer is None:
-        grafo.add_edge("preparar_despacho", END)
-        grafo.add_edge("escalar_caso", END)
-    else:
+    if revision_humana:
         grafo.add_node("revisar_tareas_humanas", revisar_tareas_humanas)
         grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
         grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
         grafo.add_edge("revisar_tareas_humanas", END)
+    else:
+        grafo.add_edge("preparar_despacho", END)
+        grafo.add_edge("escalar_caso", END)
 
     return grafo.compile(checkpointer=checkpointer)
 

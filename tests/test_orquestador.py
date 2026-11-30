@@ -625,28 +625,41 @@ def test_hitl_permite_corregir_una_decision_invalida():
     assert checkpoint.next == ()
     assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
 
+def test_checkpointer_sin_revision_humana_no_pausa():
+    agente_prueba = crear_orquestador(
+        funcion_analisis=_analizador_que_agota_reintentos,
+        checkpointer=_crear_checkpointer_hitl(),
+        revision_humana=False,
+    )
+    config = {"configurable": {"thread_id": "sin-revision"}}
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+
+    resultado = agente_prueba.invoke(estado_inicial, config=config)
+
+    assert "__interrupt__" not in resultado
+    assert agente_prueba.get_state(config).next == ()
+    assert resultado["stop_reason"] == "max_reintentos"
+
+
+def test_revision_humana_sin_checkpointer_falla():
+    with pytest.raises(ValueError, match="checkpointer"):
+        crear_orquestador(revision_humana=True)
+
+
 def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
     import os
-    from contextlib import contextmanager
     from uuid import uuid4
 
-    import psycopg
-    from langgraph.checkpoint.postgres import PostgresSaver
     from langgraph.types import Command
-    from psycopg.rows import dict_row
 
-    from src.agente.hitl import crear_serializador
+    from src.agente.hitl import abrir_checkpointer_postgres
 
     dsn = os.environ.get("HITL_TEST_POSTGRES_DSN")
     if not dsn:
         pytest.skip("Definí HITL_TEST_POSTGRES_DSN para probar PostgreSQL.")
-
-    @contextmanager
-    def abrir_checkpointer():
-        with psycopg.connect(
-            dsn, autocommit=True, prepare_threshold=0, row_factory=dict_row
-        ) as conexion:
-            yield PostgresSaver(conexion, serde=crear_serializador())
 
     config = {"configurable": {"thread_id": f"hitl-postgres-{uuid4()}"}}
     estado_inicial = {
@@ -654,7 +667,7 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
         "contexto_caso": None,
     }
 
-    with abrir_checkpointer() as checkpointer:
+    with abrir_checkpointer_postgres(dsn) as checkpointer:
         checkpointer.setup()
         agente = crear_orquestador(
             funcion_analisis=_analizador_que_agota_reintentos,
@@ -663,7 +676,7 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
         pausado = agente.invoke(estado_inicial, config=config)
         assert len(pausado.get("__interrupt__", ())) == 1
 
-    with abrir_checkpointer() as checkpointer:
+    with abrir_checkpointer_postgres(dsn) as checkpointer:
         agente = crear_orquestador(
             funcion_analisis=_analizador_que_agota_reintentos,
             checkpointer=checkpointer,
