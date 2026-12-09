@@ -8,6 +8,10 @@ from pydantic import BaseModel, ValidationError
 from typing import Literal
 
 from src.tools.acciones import ACCIONES
+from src.agente.observabilidad import (
+    observar_generacion,
+    registrar_consumo,
+)
 
 
 # ==================================================
@@ -304,6 +308,9 @@ def generar_propuestas(
     Recibe el contexto de un reclamo y genera
     propuestas de resolución utilizando Gemini.
 
+    Registra las llamadas al modelo mediante Langfuse
+    cuando la observabilidad está configurada.
+
     Parámetros:
         contexto:
             Datos del reclamo recuperados
@@ -318,7 +325,15 @@ def generar_propuestas(
         con validar_caso().
     """
 
-    client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+    client = genai.Client(
+        api_key=os.environ["GEMINI_API_KEY"],
+        http_options=types.HttpOptions(
+            timeout=30000,
+            retry_options=types.HttpRetryOptions(
+                attempts=1,
+            ),
+        ),
+    )
 
     # Incorporar contexto y feedback.
     contenido = {
@@ -329,16 +344,33 @@ def generar_propuestas(
     # Máximo de intentos ante errores de formato.
     max_intentos = 2
 
+    # Modelo utilizado para la generación.
+    modelo = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
     for intento in range(max_intentos):
-        respuesta = client.models.generate_content(
-            model=os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
-            contents=json.dumps(contenido, ensure_ascii=False, default=str),
-            config=types.GenerateContentConfig(
-                system_instruction=INSTRUCCIONES,
-                response_mime_type="application/json",
-                response_schema=RespuestaGemini,
-            ),
-        )
+        # Observabilidad: registrar cada llamada a Gemini.
+        # No se envía el contexto ni el texto del reclamo.
+        with observar_generacion(
+            modelo,
+            intento + 1,
+        ) as generacion:
+            respuesta = client.models.generate_content(
+                model=modelo,
+                contents=json.dumps(
+                    contenido,
+                    ensure_ascii=False,
+                    default=str,
+                ),
+                config=types.GenerateContentConfig(
+                    system_instruction=INSTRUCCIONES,
+                    response_mime_type="application/json",
+                    response_schema=RespuestaGemini,
+                ),
+            )
+
+            # Registrar el consumo de tokens informado
+            # por Gemini en la generación de Langfuse.
+            registrar_consumo(generacion, respuesta)
 
         if not respuesta.text:
             raise ValueError("Gemini no devolvió contenido.")
