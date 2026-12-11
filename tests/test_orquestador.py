@@ -282,45 +282,45 @@ def test_preparar_despacho_multipropuesta():
     assert tareas[1]["resultado"].politica_id == "POL-05"
 
 
-def test_loop_agota_reintentos_y_escala():
-    from src.agente.orquestador import crear_orquestador
-    from src.agente.nodos import validar_politicas, preparar_despacho
-
-    def analizador_de_prueba(estado):
-        return {
-            "propuestas": [
-                {
-                    "accion": "issue_refund",
-                    "datos": {
-                        "tipo_reclamo": "no_recibido",
-                        "justificacion": (
-                            "El cliente informa que no recibió "
-                            "el pedido y solicita una solución."
-                        ),
-                        "order_id": "543ab3128139efe78bf5e8006ae25087",
-                        "tipo_reembolso": "total",
-                        "item_ids": []
-                    }
+def _analizador_que_agota_reintentos(estado):
+    return {
+        "propuestas": [
+            {
+                "accion": "issue_refund",
+                "datos": {
+                    "tipo_reclamo": "no_recibido",
+                    "justificacion": (
+                        "El cliente informa que no recibió "
+                        "el pedido y solicita una solución."
+                    ),
+                    "order_id": "543ab3128139efe78bf5e8006ae25087",
+                    "tipo_reembolso": "total",
+                    "item_ids": [],
                 },
-                {
-                    "accion": "escalate_to_human",
-                    "datos": {
-                        "tipo_reclamo": "no_recibido",
-                        "justificacion": (
-                            "El pedido está demorado y requiere "
-                            "verificar su situación."
-                        ),
-                        "motivo": "reclamo_ambiguo",
-                        "pendiente_de_verificar": (
-                            "Confirmar el estado de la entrega "
-                            "con el transportista."
-                        )
-                    }
-                }
-            ]
-        }
+            },
+            {
+                "accion": "escalate_to_human",
+                "datos": {
+                    "tipo_reclamo": "no_recibido",
+                    "justificacion": (
+                        "El pedido está demorado y requiere "
+                        "verificar su situación."
+                    ),
+                    "motivo": "reclamo_ambiguo",
+                    "pendiente_de_verificar": (
+                        "Confirmar el estado de la entrega "
+                        "con el transportista."
+                    ),
+                },
+            },
+        ],
+    }
 
-    agente_prueba = crear_orquestador(funcion_analisis=analizador_de_prueba)
+
+def test_loop_agota_reintentos_y_escala():
+    agente_prueba = crear_orquestador(
+        funcion_analisis=_analizador_que_agota_reintentos,
+    )
 
     estado_inicial = {
         "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
@@ -513,3 +513,181 @@ def test_escalar_caso_mixto_cuenta_como_max_reintentos():
     cambios = escalar_caso(estado)
 
     assert cambios["stop_reason"] == "max_reintentos"
+
+def _crear_checkpointer_hitl():
+    from langgraph.checkpoint.memory import InMemorySaver
+    from src.agente.hitl import crear_serializador
+
+    return InMemorySaver(serde=crear_serializador())
+
+
+def test_hitl_pausa_el_grafo_al_escalar_por_reintentos_agotados():
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=_analizador_que_agota_reintentos,
+        checkpointer=_crear_checkpointer_hitl(),
+    )
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+    config = {"configurable": {"thread_id": "hitl-escalamiento"}}
+
+    resultado = agente_prueba.invoke(estado_inicial, config=config)
+
+    assert agente_prueba.get_state(config).next == ("revisar_tareas_humanas",)
+
+    interrupciones = resultado.get("__interrupt__", ())
+    assert len(interrupciones) == 1
+
+    tareas_humanas = interrupciones[0].value["tareas_humanas"]
+    assert len(tareas_humanas) == 1
+    assert tareas_humanas[0]["ruta"] == "escalar"
+    assert tareas_humanas[0]["motivo_escalamiento"] == "reintentos_agotados"
+    assert len(tareas_humanas[0]["rechazos_previos"]) == 3
+    assert [p["accion"] for p in tareas_humanas[0]["propuestas"]] == [
+        "issue_refund",
+        "escalate_to_human",
+    ]
+
+def test_hitl_reanuda_el_grafo_desde_el_checkpoint():
+    from langgraph.types import Command
+
+    llamadas_al_analizador = 0
+
+    def analizar(estado):
+        nonlocal llamadas_al_analizador
+        llamadas_al_analizador += 1
+        return _analizador_que_agota_reintentos(estado)
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=analizar,
+        checkpointer=_crear_checkpointer_hitl(),
+    )
+    config = {"configurable": {"thread_id": "hitl-reanudacion"}}
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+
+    pausado = agente_prueba.invoke(estado_inicial, config=config)
+    assert len(pausado.get("__interrupt__", ())) == 1
+    assert llamadas_al_analizador == 3
+
+    resultado = agente_prueba.invoke(
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+        config=config,
+    )
+
+    assert agente_prueba.get_state(config).next == ()
+    assert resultado["stop_reason"] == "max_reintentos"
+    assert resultado["tareas_despacho"][0]["ruta"] == "escalar"
+    assert llamadas_al_analizador == 3
+    assert agente_prueba.get_state(config).values["decisiones_humanas"] == [
+        {"posicion": 0, "decision": "confirmar_escalamiento"}
+    ]
+    assert resultado["tareas_despacho"][0]["estado"] == "escalada"
+
+
+def test_hitl_permite_corregir_una_decision_invalida():
+    from langgraph.types import Command
+
+    agente_prueba = crear_orquestador(
+        funcion_analisis=_analizador_que_agota_reintentos,
+        checkpointer=_crear_checkpointer_hitl(),
+    )
+    config = {"configurable": {"thread_id": "hitl-corregir-decision"}}
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+
+    pausado = agente_prueba.invoke(estado_inicial, config=config)
+    assert len(pausado.get("__interrupt__", ())) == 1
+
+    segunda_pausa = agente_prueba.invoke(
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "aprobar"}]}),
+        config=config,
+    )
+
+    interrupciones = segunda_pausa.get("__interrupt__", ())
+    assert len(interrupciones) == 1
+    assert interrupciones[0].value["error"]
+    assert interrupciones[0].value["tareas_humanas"][0]["ruta"] == "escalar"
+    assert "decisiones_humanas" not in agente_prueba.get_state(config).values
+
+    agente_prueba.invoke(
+        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+        config=config,
+    )
+
+    checkpoint = agente_prueba.get_state(config)
+    assert checkpoint.next == ()
+    assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
+
+def test_checkpointer_sin_revision_humana_no_pausa():
+    agente_prueba = crear_orquestador(
+        funcion_analisis=_analizador_que_agota_reintentos,
+        checkpointer=_crear_checkpointer_hitl(),
+        revision_humana=False,
+    )
+    config = {"configurable": {"thread_id": "sin-revision"}}
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+
+    resultado = agente_prueba.invoke(estado_inicial, config=config)
+
+    assert "__interrupt__" not in resultado
+    assert agente_prueba.get_state(config).next == ()
+    assert resultado["stop_reason"] == "max_reintentos"
+
+
+def test_revision_humana_sin_checkpointer_falla():
+    with pytest.raises(ValueError, match="checkpointer"):
+        crear_orquestador(revision_humana=True)
+
+
+def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
+    import os
+    from uuid import uuid4
+
+    from langgraph.types import Command
+
+    from src.agente.hitl import abrir_checkpointer_postgres
+
+    dsn = os.environ.get("HITL_TEST_POSTGRES_DSN")
+    if not dsn:
+        pytest.skip("Definí HITL_TEST_POSTGRES_DSN para probar PostgreSQL.")
+
+    config = {"configurable": {"thread_id": f"hitl-postgres-{uuid4()}"}}
+    estado_inicial = {
+        "id_resena": "00397dc753e8c52a2dd4d73a20b88ae7",
+        "contexto_caso": None,
+    }
+
+    with abrir_checkpointer_postgres(dsn) as checkpointer:
+        checkpointer.setup()
+        agente = crear_orquestador(
+            funcion_analisis=_analizador_que_agota_reintentos,
+            checkpointer=checkpointer,
+        )
+        pausado = agente.invoke(estado_inicial, config=config)
+        assert len(pausado.get("__interrupt__", ())) == 1
+
+    with abrir_checkpointer_postgres(dsn) as checkpointer:
+        agente = crear_orquestador(
+            funcion_analisis=_analizador_que_agota_reintentos,
+            checkpointer=checkpointer,
+        )
+        assert agente.get_state(config).next == ("revisar_tareas_humanas",)
+
+        agente.invoke(
+            Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+            config=config,
+        )
+
+        checkpoint = agente.get_state(config)
+        assert checkpoint.next == ()
+        assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"

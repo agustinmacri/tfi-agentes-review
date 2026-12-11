@@ -37,3 +37,4 @@ class EstadoAgente(TypedDict):
     intentos: NotRequired[int]
     rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
     stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
+    decisiones_humanas: NotRequired[list[dict[str, int | str]]]
