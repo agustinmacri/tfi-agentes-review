@@ -155,3 +155,23 @@ def test_pausa_de_revision_humana_no_es_error():
     observacion.update.assert_called_once_with(
         metadata={"pausa_revision_humana": True}
     )
+
+
+def test_el_nodo_de_gemini_informa_el_modelo_y_la_version_del_prompt(monkeypatch):
+    monkeypatch.setenv("GEMINI_MODEL", "gemini-de-prueba")
+    estado = {"contexto_caso": {}, "rechazos_previos": []}
+
+    with patch("src.agente.nodo_gemini.generar_propuestas", return_value=[]):
+        resultado = analizar_reclamo_con_gemini(estado)
+
+    assert resultado["modelo"] == "gemini-de-prueba"
+    assert len(resultado["version_prompt"]) == 8
+
+
+def test_la_version_del_prompt_cambia_si_cambia_la_skill(monkeypatch):
+    from src.agente import gemini
+
+    antes = gemini.version_prompt()
+    monkeypatch.setattr(gemini, "instrucciones_del_agente", lambda: "otro texto")
+
+    assert gemini.version_prompt() != antes

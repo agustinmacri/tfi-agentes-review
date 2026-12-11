@@ -9,6 +9,10 @@ CREATE TABLE app.cases (
                   CHECK (status IN ('pending', 'in_progress', 'awaiting_approval', 'done', 'escalated', 'failed')),
     agent_summary TEXT,                      -- diagnóstico del agente
     thread_id     TEXT,                      -- hilo de LangGraph del último procesamiento (para reanudar)
+    intentos      INT,                       -- propuestas que hizo el agente hasta pasar la política (1 = al primer intento)
+    stop_reason   TEXT,                      -- final, max_reintentos o sin_propuestas
+    modelo        TEXT,                      -- el modelo que propuso (vacío si no fue un LLM)
+    version_prompt TEXT,                     -- huella del texto que recibió el modelo
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at   TIMESTAMPTZ
 );

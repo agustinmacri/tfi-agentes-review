@@ -42,6 +42,8 @@ class EstadoAgente(TypedDict):
     intentos: NotRequired[int]
     rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
     stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
+    modelo: NotRequired[str]
+    version_prompt: NotRequired[str]
     # {"posicion", "decision"}; "modificar" suma "cambios" y "comentario"; "rechazar" puede sumar
     # "resuelto_por_fuera" y "comentario".
     decisiones_humanas: NotRequired[list[dict[str, Any]]]

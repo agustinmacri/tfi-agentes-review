@@ -67,13 +67,25 @@ def registrar_propuestas(conexion, estado):
 
     case_id = conexion.execute(
         """
-        INSERT INTO app.cases (review_id, status, agent_summary, finished_at)
-        VALUES (%s, %s, %s, CASE WHEN %s = 'done' THEN now() END)
+        INSERT INTO app.cases (review_id, status, agent_summary, finished_at, intentos, stop_reason, modelo,
+                               version_prompt)
+        VALUES (%(review_id)s, %(status)s, %(resumen)s, CASE WHEN %(status)s = 'done' THEN now() END,
+                %(intentos)s, %(stop_reason)s, %(modelo)s, %(version_prompt)s)
         ON CONFLICT (review_id) DO UPDATE
-            SET status = EXCLUDED.status, agent_summary = EXCLUDED.agent_summary, finished_at = EXCLUDED.finished_at
+            SET status = EXCLUDED.status, agent_summary = EXCLUDED.agent_summary, finished_at = EXCLUDED.finished_at,
+                intentos = EXCLUDED.intentos, stop_reason = EXCLUDED.stop_reason, modelo = EXCLUDED.modelo,
+                version_prompt = EXCLUDED.version_prompt
         RETURNING case_id
         """,
-        (estado["id_resena"], estado_caso, resumen, estado_caso),
+        {
+            "review_id": estado["id_resena"],
+            "status": estado_caso,
+            "resumen": resumen,
+            "intentos": estado.get("intentos"),
+            "stop_reason": estado.get("stop_reason"),
+            "modelo": estado.get("modelo"),
+            "version_prompt": estado.get("version_prompt"),
+        },
     ).fetchone()[0]
 
     for tarea in tareas:

@@ -1,3 +1,4 @@
+import hashlib
 import os
 import json
 
@@ -82,6 +83,15 @@ Ejemplo:
 El campo datos_json debe ser un string que contenga
 un objeto JSON, no un objeto JSON directamente.
 """
+
+
+def modelo_gemini() -> str:
+    return os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+
+
+def version_prompt() -> str:
+    """Huella corta del texto que recibe Gemini: cambia si cambia la skill o el formato."""
+    return hashlib.sha256(instrucciones_del_agente().encode("utf-8")).hexdigest()[:8]
 
 
 def instrucciones_del_agente() -> str:
@@ -181,7 +191,7 @@ def generar_propuestas(
     max_intentos = 2
 
     # Modelo utilizado para la generación.
-    modelo = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+    modelo = modelo_gemini()
 
     for intento in range(max_intentos):
         # Observabilidad: registrar cada llamada a Gemini.
