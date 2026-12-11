@@ -330,7 +330,7 @@ def generar_propuestas(
         http_options=types.HttpOptions(
             timeout=30000,
             retry_options=types.HttpRetryOptions(
-                attempts=1,
+                attempts=3,
             ),
         ),
     )

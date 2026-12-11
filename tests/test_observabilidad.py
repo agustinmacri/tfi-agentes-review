@@ -1,7 +1,8 @@
-from unittest.mock import patch, Mock
+from unittest.mock import patch, Mock, MagicMock
 
 import httpx2
 import pytest
+from langgraph.errors import GraphInterrupt
 
 from src.agente.nodo_gemini import analizar_reclamo_con_gemini
 from src.tools.acciones import ACCIONES
@@ -123,3 +124,34 @@ def test_falla_exportacion_no_interrumpe():
         enviar_trazas()
 
     cliente.flush.assert_called_once()
+
+
+def test_pausa_de_revision_humana_no_es_error():
+
+    cliente = MagicMock()
+    gestor = cliente.start_as_current_observation.return_value
+    observacion = gestor.__enter__.return_value
+
+    pausa = GraphInterrupt("hoja de revisión con order_id y justificación")
+    funcion = Mock(side_effect=pausa)
+
+    with (
+        patch(
+            "src.agente.observabilidad.observabilidad_activa",
+            return_value=True,
+        ),
+        patch(
+            "src.agente.observabilidad.get_client",
+            return_value=cliente,
+        ),
+    ):
+        nodo = instrumentar_nodo("revisar_tareas_humanas", funcion)
+
+        with pytest.raises(GraphInterrupt):
+            nodo({})
+
+    # El span se cierra sin la excepción: ni ERROR ni contenido del caso.
+    gestor.__exit__.assert_called_once_with(None, None, None)
+    observacion.update.assert_called_once_with(
+        metadata={"pausa_revision_humana": True}
+    )

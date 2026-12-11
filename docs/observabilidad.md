@@ -50,7 +50,8 @@ La observabilidad es opcional y está desactivada por defecto.
 Se incorporaron los siguientes mecanismos:
 
 - Timeout HTTP de Gemini de 30 segundos.
-- Desactivación de reintentos adicionales del SDK de Gemini.
+- Hasta 3 intentos del SDK de Gemini ante errores transitorios (408, 429, 500, 502, 503, 504).
+- La pausa de revisión humana se registra como `pausa_revision_humana`, no como error, y sin el contenido del caso.
 - Escalamiento determinístico ante errores de servidor, red y timeout.
 - Protección frente a excepciones de telemetría.
 - Preservación de las excepciones originales del agente.

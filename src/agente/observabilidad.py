@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from functools import wraps
 
 from langfuse import get_client
+from langgraph.errors import GraphInterrupt
 
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,16 @@ def observacion_segura(**kwargs):
 
     try:
         yield observacion
+
+    except GraphInterrupt:
+        # La pausa de revisión humana no es un error; no se envía su contenido.
+        try:
+            observacion.update(metadata={"pausa_revision_humana": True})
+            gestor.__exit__(None, None, None)
+        except Exception as error_telemetria:
+            registrar_error_telemetria(error_telemetria)
+
+        raise
 
     except BaseException as error:
         # Conservar los errores originales del agente.
