@@ -7,6 +7,7 @@ from langgraph.types import interrupt
 from psycopg.rows import dict_row
 
 from src.politicas.validador import validar_caso
+from src.tools.acciones import ACCIONES
 
 
 def crear_serializador():
@@ -154,9 +155,15 @@ def _revalidar_modificaciones(estado, tareas, decisiones):
             )
 
     return {
-        indice_tarea: (propuestas[indice], resultados[indice])
+        indice_tarea: (_con_tipos_validados(propuestas[indice]), resultados[indice])
         for indice, (indice_tarea, _) in modificadas.items()
     }
+
+
+def _con_tipos_validados(propuesta):
+    """La propuesta con los valores como los dejó Pydantic (por ejemplo, "3" → 3)."""
+    ficha = ACCIONES[propuesta["accion"]].model_validate(propuesta["datos"])
+    return {"accion": propuesta["accion"], "datos": ficha.model_dump(exclude_unset=True)}
 
 
 def _aplicar_decisiones(tareas, decisiones, modificaciones=None):

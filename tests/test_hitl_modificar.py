@@ -219,3 +219,11 @@ def test_validar_respuesta_humana_rechaza_modificaciones_mal_formadas(decision, 
 
     with pytest.raises(ValueError, match=mensaje):
         hitl.validar_respuesta_humana({"decisiones": [decision]}, tareas_humanas)
+
+
+def test_la_propuesta_modificada_guarda_los_tipos_validados(monkeypatch):
+    estado = estado_del_caso(reembolso_parcial([1]))
+
+    cambios, _ = revisar(monkeypatch, estado, {"decisiones": [modificar(0, {"item_ids": ["3"]})]})
+
+    assert cambios["tareas_despacho"][0]["propuesta"]["datos"]["item_ids"] == [3]
