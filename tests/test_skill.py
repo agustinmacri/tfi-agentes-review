@@ -1,5 +1,6 @@
 # Tests de la skill verificar-reclamo y su cargador. No necesitan la base ni Gemini.
 
+import json
 import re
 from typing import get_args
 
@@ -61,10 +62,11 @@ def test_los_numeros_salen_de_parametros():
 
 
 def test_si_cambia_un_parametro_cambia_la_skill(monkeypatch):
-    monkeypatch.setattr(parametros, "DIAS_ATRASO_REEMBOLSO", 10)
+    original = parametros.DIAS_ATRASO_REEMBOLSO
+    monkeypatch.setattr(parametros, "DIAS_ATRASO_REEMBOLSO", original + 3)
     texto = cargar_skill(SKILL)
-    assert "10 días o más" in texto
-    assert f"{7} días o más" not in texto
+    assert f"{original + 3} días o más" in texto
+    assert f"{original} días o más" not in texto
 
 
 # --- La skill cubre todo lo que define el código ---
@@ -97,11 +99,11 @@ def _secciones_de_ejemplos():
 
 
 def test_el_ejemplo_real_es_coherente_con_los_parametros():
-    # Ejemplo 1 (caso B01): 2 días de atraso, muestra 29, tasa 0,241 contra 0,079.
+    # Ejemplo 1 (reseña 045c07d0): 2 días de atraso, muestra 162, tasa 0,309 contra 0,093.
     # Si cambia un parámetro y el razonamiento del ejemplo deja de valer, hay que actualizarlo.
     assert 2 < parametros.DIAS_ATRASO_REEMBOLSO, "Con este parámetro el ejemplo 1 ya admitiría reembolso"
-    assert 29 >= parametros.MIN_MUESTRA_FLAG, "Con este parámetro el vendedor del ejemplo 1 no alcanza la muestra"
-    assert 0.241 >= parametros.MULTIPLO_TASA_FLAG * 0.079, "Con este parámetro no hay patrón en el ejemplo 1"
+    assert 162 >= parametros.MIN_MUESTRA_FLAG, "Con este parámetro el vendedor del ejemplo 1 no alcanza la muestra"
+    assert 0.309 >= parametros.MULTIPLO_TASA_FLAG * 0.093, "Con este parámetro no hay patrón en el ejemplo 1"
 
 
 def test_los_valores_usados_en_los_ejemplos_existen():
@@ -126,6 +128,14 @@ def test_las_respuestas_de_los_ejemplos_cumplen_la_politica():
             assert resultado.decision == "permitida", f"{texto!r}: {resultado.motivo}"
             revisadas += 1
     assert revisadas >= 3
+
+
+def test_los_ejemplos_no_usan_casos_del_benchmark():
+    # Un caso de evaluación en el prompt le da la respuesta a Gemini y anula la medición.
+    casos = json.loads((CARPETA_SKILLS.parents[1] / "benchmark" / "cases.json").read_text(encoding="utf-8"))
+    texto = "".join(archivo.read_text(encoding="utf-8") for archivo in CARPETA.glob("*.md"))
+    for caso in casos:
+        assert caso["review_id"][:8] not in texto, f"La skill usa el caso {caso['case_id']} del benchmark"
 
 
 # --- Gemini usa la skill ---

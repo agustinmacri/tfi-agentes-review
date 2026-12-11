@@ -2,24 +2,24 @@
 
 Cada ejemplo muestra el razonamiento completo: qué dice el cliente, qué dicen los datos y qué acciones corresponden. Las acciones se escriben como `accion(campo=valor)` para que se lean fácil; el formato exacto de la respuesta lo indican las instrucciones de salida.
 
-El ejemplo 1 es un caso real del dataset (también es el caso B01 de `benchmark/cases.json`). Los demás son ilustrativos: muestran un tipo de situación, no un caso puntual.
+El ejemplo 1 es un caso real del dataset (reseña `045c07d0…`). No puede estar en `benchmark/cases.json`: un caso de evaluación no puede aparecer en el prompt. Los demás son ilustrativos: muestran un tipo de situación, no un caso puntual.
 
 ---
 
 ## Ejemplo 1: no recibido, con poco atraso y vendedor con patrón (caso real)
 
-**Reseña** (puntaje 1): *"não recebi o produto"*
+**Reseña** (puntaje 1): *"Não recebi. Ansioso para receber."*
 
-**Datos a la fecha de la reseña (`as_of` = 2018-03-21):**
-- Pedido `shipped`, sin `delivered_date`. Fecha estimada: 2018-03-19 → vencido, **2 días de atraso**.
-- El vendedor despachó a los 2 días de la compra.
-- Vendedor: 22 pedidos entregados + 7 vencidos = 29 de muestra. Tasa de atraso 0,241 contra 0,079 de la plataforma.
+**Datos a la fecha de la reseña (`as_of` = 2018-06-08):**
+- Pedido `shipped`, sin `delivered_date`. Fecha estimada: 2018-06-06 → vencido, **2 días de atraso**.
+- El vendedor despachó a los 8 días de la compra.
+- Vendedor: 142 pedidos entregados + 20 vencidos = 162 de muestra. Tasa de atraso 0,309 contra 0,093 de la plataforma.
 
 **Razonamiento:**
 1. "não recebi" → `no_recibido`.
 2. Los datos lo respaldan: el pedido no figura entregado y está vencido. El cliente tiene razón.
 3. Pero 2 días es menos que el mínimo de {{DIAS_ATRASO_REEMBOLSO}}: todavía no corresponde reembolso ni reenvío. Corresponde una respuesta de seguimiento.
-4. El vendedor tiene muestra suficiente (29 ≥ {{MIN_MUESTRA_FLAG}}) y su tasa de atraso supera {{MULTIPLO_TASA_FLAG}} veces la de la plataforma: hay patrón.
+4. El vendedor tiene muestra suficiente (162 ≥ {{MIN_MUESTRA_FLAG}}) y su tasa de atraso supera {{MULTIPLO_TASA_FLAG}} veces la de la plataforma: hay patrón.
 
 **Acciones:**
 - `draft_customer_reply(tipo_reclamo=no_recibido, texto_respuesta="Olá! Sentimos muito pela demora. Seu pedido já foi despachado e está a caminho; estamos acompanhando a entrega junto à transportadora.")`
