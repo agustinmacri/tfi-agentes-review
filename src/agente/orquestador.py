@@ -4,7 +4,7 @@ from langgraph.graph import StateGraph, START, END
 from src.agente.estado import EstadoAgente
 from src.agente.observabilidad import instrumentar_nodo
 
-from src.agente.hitl import revisar_tareas_humanas
+from src.agente.hitl import decidir_si_hay_revision, revisar_tareas_humanas
 from src.agente.persistencia import nodo_registrar_decisiones, nodo_registrar_propuestas
 
 from src.agente.nodos import (
@@ -47,28 +47,33 @@ def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, r
         "agotado": "escalar_caso",
     })
 
-    # Después de la política: guardar las propuestas (opcional), revisión humana (opcional), fin.
+    # Después de la política: guardar las propuestas (opcional) y, si hay algo para una persona,
+    # la revisión humana (opcional). Lo que no necesita a nadie termina ahí.
+    origenes = ["preparar_despacho", "escalar_caso"]
     if persistir:
         grafo.add_node("registrar_propuestas", instrumentar_nodo("registrar_propuestas", nodo_registrar_propuestas))
-        grafo.add_edge("preparar_despacho", "registrar_propuestas")
-        grafo.add_edge("escalar_caso", "registrar_propuestas")
-    if revision_humana:
-        grafo.add_node("revisar_tareas_humanas", instrumentar_nodo("revisar_tareas_humanas", revisar_tareas_humanas))
-        if persistir:
-            grafo.add_edge("registrar_propuestas", "revisar_tareas_humanas")
-            # Las decisiones se guardan en un nodo aparte: revisar_tareas_humanas se repite al reanudar.
-            grafo.add_node("registrar_decisiones", instrumentar_nodo("registrar_decisiones", nodo_registrar_decisiones))
-            grafo.add_edge("revisar_tareas_humanas", "registrar_decisiones")
-            grafo.add_edge("registrar_decisiones", END)
-        else:
-            grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
-            grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
-            grafo.add_edge("revisar_tareas_humanas", END)
-    elif persistir:
-        grafo.add_edge("registrar_propuestas", END)
+        for origen in origenes:
+            grafo.add_edge(origen, "registrar_propuestas")
+        origenes = ["registrar_propuestas"]
+
+    if not revision_humana:
+        for origen in origenes:
+            grafo.add_edge(origen, END)
+        return grafo.compile(checkpointer=checkpointer)
+
+    grafo.add_node("revisar_tareas_humanas", instrumentar_nodo("revisar_tareas_humanas", revisar_tareas_humanas))
+    for origen in origenes:
+        grafo.add_conditional_edges(origen, decidir_si_hay_revision, {
+            "hay_para_revisar": "revisar_tareas_humanas",
+            "automatico": END,
+        })
+    if persistir:
+        # Las decisiones se guardan en un nodo aparte: revisar_tareas_humanas se repite al reanudar.
+        grafo.add_node("registrar_decisiones", instrumentar_nodo("registrar_decisiones", nodo_registrar_decisiones))
+        grafo.add_edge("revisar_tareas_humanas", "registrar_decisiones")
+        grafo.add_edge("registrar_decisiones", END)
     else:
-        grafo.add_edge("preparar_despacho", END)
-        grafo.add_edge("escalar_caso", END)
+        grafo.add_edge("revisar_tareas_humanas", END)
 
     return grafo.compile(checkpointer=checkpointer)
 

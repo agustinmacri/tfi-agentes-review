@@ -714,3 +714,37 @@ def test_sin_persistencia_el_grafo_no_toca_la_base():
     nodos = set(crear_orquestador().get_graph().nodes)
 
     assert not {"registrar_propuestas", "registrar_decisiones"} & nodos
+
+
+def _analizador_solo_respuesta(estado):
+    return {"propuestas": [{"accion": "draft_customer_reply", "datos": {
+        "tipo_reclamo": "no_recibido",
+        "justificacion": "Avisar al cliente que se está revisando el pedido.",
+        "texto_respuesta": "Olá! Sentimos muito. Estamos verificando o seu pedido.",
+    }}]}
+
+
+def test_un_caso_automatico_no_pasa_por_la_revision_humana():
+    agente_prueba = crear_orquestador(funcion_analisis=_analizador_solo_respuesta,
+                                      checkpointer=_crear_checkpointer_hitl())
+    config = {"configurable": {"thread_id": "automatico"}}
+
+    nodos = [nodo for paso in agente_prueba.stream(
+        {"id_resena": "00397dc753e8c52a2dd4d73a20b88ae7", "contexto_caso": None}, config, stream_mode="updates")
+        for nodo in paso]
+
+    assert "revisar_tareas_humanas" not in nodos
+    assert "__interrupt__" not in nodos
+    assert agente_prueba.get_state(config).next == ()
+
+
+def test_el_grafo_muestra_los_dos_caminos_despues_de_la_politica():
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    grafo = crear_orquestador(checkpointer=InMemorySaver(), persistir=True).get_graph()
+    flechas = {(flecha.source, flecha.target): flecha for flecha in grafo.edges}
+
+    revision = flechas[("registrar_propuestas", "revisar_tareas_humanas")]
+    automatico = flechas[("registrar_propuestas", "__end__")]
+    assert revision.conditional and revision.data == "hay_para_revisar"
+    assert automatico.conditional and automatico.data == "automatico"

@@ -53,6 +53,14 @@ def obtener_tareas_humanas(tareas):
     return [tareas[indice] for indice in _indices_humanos(tareas)]
 
 
+def decidir_si_hay_revision(estado):
+    """Después de la política: a una persona si hay algo para aprobar o escalar; si no, el caso
+    termina solo (por ejemplo, un caso con solo una respuesta al cliente)."""
+    if obtener_tareas_humanas(estado.get("tareas_despacho", [])):
+        return "hay_para_revisar"
+    return "automatico"
+
+
 # --- Qué puede decidir la persona ---
 
 # Campos que la persona puede cambiar al modificar. Ajusta CÓMO se resuelve el caso, no
