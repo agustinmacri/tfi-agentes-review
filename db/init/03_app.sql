@@ -8,6 +8,7 @@ CREATE TABLE app.cases (
     status        TEXT NOT NULL DEFAULT 'pending'
                   CHECK (status IN ('pending', 'in_progress', 'awaiting_approval', 'done', 'escalated', 'failed')),
     agent_summary TEXT,                      -- diagnóstico del agente
+    thread_id     TEXT,                      -- hilo de LangGraph del último procesamiento (para reanudar)
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at   TIMESTAMPTZ
 );

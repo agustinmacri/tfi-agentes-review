@@ -73,3 +73,59 @@ def test_un_caso_fallido_vuelve_a_la_cola(conexion):
 
     estado = conexion.execute("SELECT status FROM app.cases WHERE review_id = %s", (review_id,)).fetchone()[0]
     assert estado == "pending"
+
+
+class AgenteFalso:
+    """Registra con qué hilo de LangGraph lo llamaron."""
+
+    def __init__(self):
+        self.hilos = []
+
+    def invoke(self, entrada, config):
+        self.hilos.append(config["configurable"]["thread_id"])
+        return {"tareas_despacho": [{"ruta": "registrar", "estado": "pendiente"}]}
+
+
+def test_cada_procesamiento_usa_un_hilo_nuevo(conexion):
+    # Si reusara el hilo, un caso reencolado heredaría los intentos y rechazos del que falló.
+    cola.fijar_fecha(conexion, date(2018, 3, 20))
+    cola.simular_dia(conexion)
+    review_id = cola.tomar_siguiente(conexion)
+    agente = AgenteFalso()
+
+    cola.procesar_caso(agente, review_id, conexion=conexion)
+    cola.procesar_caso(agente, review_id, conexion=conexion)
+
+    primero, segundo = agente.hilos
+    assert primero != segundo
+    assert primero.startswith(review_id) and segundo.startswith(review_id)
+    assert cola.hilo_del_caso(conexion, review_id) == segundo
+
+
+def test_reprocesar_retira_las_acciones_anteriores(conexion):
+    cola.fijar_fecha(conexion, date(2018, 3, 20))
+    cola.simular_dia(conexion)
+    review_id = cola.tomar_siguiente(conexion)
+    case_id = conexion.execute("SELECT case_id FROM app.cases WHERE review_id = %s", (review_id,)).fetchone()[0]
+    conexion.execute(
+        "INSERT INTO app.actions (case_id, indice, action_type, status) VALUES (%s, 2, 'refund', 'pending_approval')",
+        (case_id,),
+    )
+
+    cola.procesar_caso(AgenteFalso(), review_id, conexion=conexion)
+
+    estado, quien = conexion.execute(
+        "SELECT status, decided_by FROM app.actions WHERE case_id = %s AND indice = 2", (case_id,)
+    ).fetchone()
+    assert (estado, quien) == ("rejected", "reproceso")
+
+
+def test_un_caso_trabado_en_curso_vuelve_a_la_cola(conexion):
+    cola.fijar_fecha(conexion, date(2018, 3, 20))
+    cola.simular_dia(conexion)
+    review_id = cola.tomar_siguiente(conexion)
+
+    cola.reencolar(conexion, review_id)
+
+    estado = conexion.execute("SELECT status FROM app.cases WHERE review_id = %s", (review_id,)).fetchone()[0]
+    assert estado == "pending"

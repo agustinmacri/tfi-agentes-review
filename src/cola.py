@@ -2,7 +2,8 @@
 # como casos pendientes, y el agente los procesa de a uno (cada caso, una llamada a Gemini).
 
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from uuid import uuid4
 from urllib.parse import quote
 
 from langgraph.types import Command
@@ -82,31 +83,62 @@ def marcar_fallido(conexion, review_id, motivo):
 
 
 def reencolar(conexion, review_id):
-    """Devuelve a la cola un caso que falló (por ejemplo, por la cuota de Gemini)."""
+    """Devuelve a la cola un caso que falló (por ejemplo, por la cuota de Gemini) o que quedó trabado
+    en curso (la app se cerró a mitad de camino)."""
     conexion.execute(
-        "UPDATE app.cases SET status = 'pending', finished_at = NULL WHERE review_id = %s AND status = 'failed'",
+        """
+        UPDATE app.cases SET status = 'pending', finished_at = NULL
+        WHERE review_id = %s AND status IN ('failed', 'in_progress')
+        """,
         (review_id,),
     )
 
 
+def hilo_del_caso(conexion, review_id):
+    fila = conexion.execute("SELECT thread_id FROM app.cases WHERE review_id = %s", (review_id,)).fetchone()
+    return fila[0] if fila else None
+
+
+def _nuevo_hilo(conexion, review_id):
+    """Un hilo de LangGraph por procesamiento. Reusar el del intento anterior arrastraría su estado
+    (intentos y rechazos). Las acciones del intento anterior quedan retiradas."""
+    hilo = f"{review_id}:{uuid4().hex[:8]}"
+    conexion.execute("UPDATE app.cases SET thread_id = %s WHERE review_id = %s", (hilo, review_id))
+    conexion.execute(
+        """
+        UPDATE app.actions SET status = 'rejected', decided_by = 'reproceso', decided_at = now()
+        WHERE case_id = (SELECT case_id FROM app.cases WHERE review_id = %s)
+        """,
+        (review_id,),
+    )
+    return hilo
+
+
 # --- Procesar con el agente ---
 
-def _config(review_id):
-    # Un caso = un hilo de LangGraph: así se pausa y se reanuda.
-    return {"configurable": {"thread_id": review_id}}
+def _config(hilo):
+    return {"configurable": {"thread_id": hilo}}
 
 
-def procesar_caso(agente, review_id):
-    """Corre el agente sobre un caso. Si falla, el caso queda en failed y el error se propaga."""
+def _conexion(conexion):
+    # Los tests pasan su conexión (y deshacen); la app abre una y confirma.
+    return nullcontext(conexion) if conexion is not None else get_connection()
+
+
+def procesar_caso(agente, review_id, conexion=None):
+    """Corre el agente sobre un caso, en un hilo nuevo. Si falla, el caso queda en failed y el error
+    se propaga."""
+    with _conexion(conexion) as c:
+        hilo = _nuevo_hilo(c, review_id)
     try:
-        resultado = agente.invoke({"id_resena": review_id, "contexto_caso": None}, _config(review_id))
+        resultado = agente.invoke({"id_resena": review_id, "contexto_caso": None}, _config(hilo))
     except Exception as error:
-        with get_connection() as conexion:
-            marcar_fallido(conexion, review_id, f"{type(error).__name__}: {error}")
+        with _conexion(conexion) as c:
+            marcar_fallido(c, review_id, f"{type(error).__name__}: {error}")
         raise
     if not resultado.get("tareas_despacho"):
-        with get_connection() as conexion:
-            marcar_fallido(conexion, review_id, "La reseña no tiene contexto para analizar.")
+        with _conexion(conexion) as c:
+            marcar_fallido(c, review_id, "La reseña no tiene contexto para analizar.")
     return resultado
 
 
@@ -121,7 +153,9 @@ def procesar_siguiente(agente):
 
 def reanudar_caso(agente, review_id, respuesta):
     """Le pasa al caso pausado la respuesta de quien revisa: {"decisiones": [...]}."""
-    return agente.invoke(Command(resume=respuesta), _config(review_id))
+    with get_connection() as conexion:
+        hilo = hilo_del_caso(conexion, review_id)
+    return agente.invoke(Command(resume=respuesta), _config(hilo))
 
 
 # --- El agente con checkpoints y persistencia ---
