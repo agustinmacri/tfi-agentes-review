@@ -205,6 +205,9 @@ def recorrido_del_caso(agente, review_id):
         for nodo in antes.next:
             if nodo != "__start__":
                 pasos.append((nodo, despues.values))
+    # Un caso pausado todavía no corrió el nodo donde espera: se muestra como el paso actual.
+    if historia and historia[-1].next:
+        pasos.extend((nodo, historia[-1].values) for nodo in historia[-1].next)
     return pasos
 
 

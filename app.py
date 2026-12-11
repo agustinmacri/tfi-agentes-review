@@ -10,6 +10,7 @@ from src import cola
 from src.context import get_case_context
 from src.database.connection import get_connection
 from src.interfaz.grafo import dot
+from src.interfaz.navegacion import siguiente_caso
 from src.interfaz.recorrido import ACCIONES, describir_paso
 
 
@@ -116,6 +117,32 @@ def barra_lateral():
 
 # --- El caso: lo que ve el agente ---
 
+def _fecha(valor):
+    return f"{valor:%d/%m/%Y}" if valor else "—"
+
+
+def _linea_de_tiempo(pedido, as_of):
+    """Compra, despacho, fecha estimada y entrega, con el resultado a la fecha de la reseña."""
+    estimado, entregado = pedido.get("estimated_delivery_date"), pedido.get("delivered_date")
+    if pedido["order_status"] in ("canceled", "unavailable"):
+        resultado = f"✗ **Anulado** ({pedido['order_status']})"
+    elif entregado:
+        diferencia = (entregado.date() - estimado.date()).days if estimado else 0
+        cuando = f"{-diferencia} día(s) antes de lo estimado" if diferencia < 0 else (
+            f"{diferencia} día(s) tarde" if diferencia > 0 else "el día estimado")
+        resultado = f"✓ **Entregado** el {_fecha(entregado)} ({cuando})"
+    elif estimado and estimado < as_of:
+        resultado = f"⚠ **Sin entregar**: {(as_of - estimado).days} día(s) de atraso al día de la reseña"
+    else:
+        resultado = "🕓 **Sin entregar**, todavía en plazo"
+    return (
+        f"- Compra: {_fecha(pedido.get('purchase_date'))}\n"
+        f"- Despachado: {_fecha(pedido.get('carrier_date'))}\n"
+        f"- Entrega estimada: {_fecha(estimado)}\n"
+        f"- {resultado}"
+    )
+
+
 def mostrar_contexto(contexto):
     resena = contexto["review"]
     st.markdown(f"#### {'★' * resena['score']}{'☆' * (5 - resena['score'])}")
@@ -124,16 +151,13 @@ def mostrar_contexto(contexto):
     st.markdown(f"> {resena.get('message') or '_(sin texto)_'}")
     st.caption(f"Fecha de la reseña: {contexto['as_of']:%d/%m/%Y}. El agente ve los datos a esa fecha.")
 
+    if contexto.get("orders_missing"):
+        st.warning("La reseña no tiene pedidos anteriores a su fecha: el agente no puede verificar nada.")
     for pedido in contexto["orders"]:
-        entregado = pedido.get("delivered_date")
-        estimado = pedido.get("estimated_delivery_date")
-        if entregado:
-            entrega = f"entregado el {entregado:%d/%m}"
-        elif estimado and estimado < contexto["as_of"]:
-            entrega = f"**sin entregar, {(contexto['as_of'] - estimado).days} día(s) de atraso**"
-        else:
-            entrega = "sin entregar, todavía en plazo"
-        st.markdown(f"**Pedido** `{pedido['order_id'][:8]}` · {pedido['order_status']} · {entrega}")
+        st.markdown(f"**Pedido** `{pedido['order_id'][:8]}` · estado a esa fecha: `{pedido['order_status']}`")
+        st.markdown(_linea_de_tiempo(pedido, contexto["as_of"]))
+        if pedido.get("items_missing"):
+            st.caption("El pedido no tiene ítems registrados.")
         filas = [
             {"ítem": item["order_item_id"], "categoría": item.get("category"), "precio": item["price"],
              "flete": item["freight_value"]}
@@ -197,6 +221,28 @@ def _campo(tarea, campo, clave, contexto):
     return st.text_input(campo, value=str(datos.get(campo, "")), key=clave)
 
 
+def _atender_escalamiento(posicion, prefijo):
+    """Un escalamiento no es una acción para aprobar: ya llegó a la persona, que decide cómo cerrarlo.
+    Las dos opciones se guardan como rechazar, con o sin resuelto_por_fuera."""
+    opciones = {
+        "por_fuera": "Lo tomo yo: lo resuelvo por fuera del sistema",
+        "nada": "No corresponde hacer nada",
+    }
+    eleccion = st.radio("¿Cómo lo cerrás?", list(opciones), format_func=opciones.get, index=None,
+                        key=f"{prefijo}:escalamiento")
+    armada = {"posicion": posicion, "decision": "rechazar"}
+    if eleccion == "por_fuera":
+        armada["resuelto_por_fuera"] = True
+        armada["comentario"] = st.text_input("Qué vas a hacer (obligatorio)", key=f"{prefijo}:comentario_rechazo")
+    elif eleccion == "nada":
+        comentario = st.text_input("Por qué (opcional)", key=f"{prefijo}:comentario_rechazo")
+        if comentario.strip():
+            armada["comentario"] = comentario
+    else:
+        armada["decision"] = None
+    return armada
+
+
 def mostrar_tarea(tarea, hilo, contexto):
     """Una tarea de la hoja y los controles para decidirla. Devuelve la decisión armada."""
     posicion = tarea["posicion"]
@@ -204,7 +250,8 @@ def mostrar_tarea(tarea, hilo, contexto):
     with st.container(border=True):
         if "propuesta" in tarea and tarea["propuesta"]:
             propuesta = tarea["propuesta"]
-            titulo = ACCIONES.get(propuesta["accion"], propuesta["accion"]).capitalize()
+            titulo = ("El agente te deriva el caso" if propuesta["accion"] == "escalate_to_human"
+                      else ACCIONES.get(propuesta["accion"], propuesta["accion"]).capitalize())
             monto = f" · R$ {tarea['monto_calculado']}" if tarea.get("monto_calculado") is not None else ""
             st.markdown(f"**{posicion + 1}. {titulo}**{monto}")
             st.caption(f"{tarea.get('politica_id')}: {tarea.get('motivo')}")
@@ -212,7 +259,10 @@ def mostrar_tarea(tarea, hilo, contexto):
             if datos.get("texto_respuesta"):
                 st.markdown(f"> {datos['texto_respuesta']}")
             st.markdown(f"_{datos.get('justificacion', '')}_")
-            detalles = {k: v for k, v in datos.items() if k not in ("justificacion", "texto_respuesta", "tipo_reclamo")}
+            if datos.get("pendiente_de_verificar"):
+                st.markdown(f"**Qué verificar:** {datos['pendiente_de_verificar']}")
+            ocultos = ("justificacion", "texto_respuesta", "tipo_reclamo", "pendiente_de_verificar")
+            detalles = {k: v for k, v in datos.items() if k not in ocultos}
             if detalles:
                 st.json(detalles, expanded=False)
         else:
@@ -222,6 +272,8 @@ def mostrar_tarea(tarea, hilo, contexto):
                 st.markdown(f"- intento {rechazo['intento']}: {rechazo['accion']} → {rechazo['politica_id']}: {rechazo['motivo']}")
 
         posibles = tarea["decisiones_posibles"]
+        if posibles == ["rechazar"]:
+            return _atender_escalamiento(posicion, prefijo)
         decision = st.radio("Decisión", posibles, format_func=DECISIONES.get, horizontal=True, key=f"{prefijo}:decision")
         armada = {"posicion": posicion, "decision": decision}
         if decision == "rechazar":
@@ -248,17 +300,38 @@ def mostrar_revision(review_id, estado, lugar_grafo):
     if hoja.get("error"):
         st.error(hoja["error"])
     decisiones = [mostrar_tarea(tarea, hilo, estado.values["contexto_caso"]) for tarea in hoja["tareas_humanas"]]
-    if st.button("Confirmar decisiones", type="primary", width="stretch"):
+    falta = any(decision["decision"] is None for decision in decisiones)
+    if falta:
+        st.caption("Elegí cómo cerrar cada escalamiento para confirmar.")
+    if st.button("Confirmar decisiones", type="primary", width="stretch", disabled=falta):
         respuesta = {"decisiones": decisiones, "revisor": st.session_state.get("revisor", "revisor")}
         correr_en_vivo(lugar_grafo, lambda al_avanzar: cola.reanudar_caso(agente(), review_id, respuesta, al_avanzar))
         st.rerun()
 
 
+TIPOS = {
+    "refund": "Reembolso",
+    "reship": "Reenvío",
+    "flag_seller": "Señalar vendedor",
+    "reply": "Respuesta al cliente",
+    "escalate": "Escalamiento",
+    "close": "Cerrar sin acción",
+}
+
+
+def _estado_accion(estado, quien, por_fuera):
+    if estado == "approved":
+        return "✓ aprobada automáticamente" if quien == "auto" else f"✓ aprobada por {quien}"
+    if estado == "rejected":
+        return f"↪ la toma {quien} por fuera del sistema" if por_fuera else f"✗ rechazada por {quien}"
+    return "⏸ esperando revisión"
+
+
 def mostrar_acciones_guardadas(review_id):
     filas = consultar(
         """
-        SELECT a.indice, a.action_type, a.status, a.politica_id, a.monto, a.decided_by, a.comentario,
-               a.resuelto_por_fuera, a.final_params
+        SELECT a.action_type, a.status, a.politica_id, a.motivo_politica, a.monto, a.decided_by,
+               a.comentario, a.resuelto_por_fuera, a.params, a.final_params, a.reasoning
         FROM app.actions a JOIN app.cases c USING (case_id)
         WHERE c.review_id = %s AND a.decided_by IS DISTINCT FROM 'reproceso'
         ORDER BY a.indice
@@ -269,24 +342,49 @@ def mostrar_acciones_guardadas(review_id):
     if not filas:
         st.caption("Sin acciones.")
         return
-    st.dataframe(
-        [
-            {"acción": tipo, "estado": estado, "política": politica, "monto": monto, "decidió": quien,
-             "comentario": comentario, "por fuera": por_fuera, "cambios": final}
-            for _, tipo, estado, politica, monto, quien, comentario, por_fuera, final in filas
-        ],
-        hide_index=True,
-        width="stretch",
-    )
+    for tipo, estado, politica, motivo, monto, quien, comentario, por_fuera, params, final, razon in filas:
+        with st.container(border=True):
+            monto_texto = f" · R$ {monto}" if monto is not None else ""
+            st.markdown(f"**{TIPOS.get(tipo, tipo)}**{monto_texto} · {_estado_accion(estado, quien, por_fuera)}")
+            datos = final or params or {}
+            if datos.get("texto_respuesta"):
+                etiqueta = "Texto enviado (modificado por quien revisó)" if final else "Texto enviado"
+                st.caption(etiqueta)
+                st.markdown(f"> {datos['texto_respuesta']}")
+            if datos.get("item_ids") or datos.get("tipo_reembolso"):
+                st.caption(f"Ítems: {datos.get('item_ids')} · tipo: {datos.get('tipo_reembolso', '—')}")
+            if datos.get("pendiente_de_verificar"):
+                st.markdown(f"**Qué verificar:** {datos['pendiente_de_verificar']}")
+            if razon:
+                st.markdown(f"_Por qué lo propuso el agente: {razon}_")
+            if comentario:
+                st.markdown(f"**Comentario de {quien}:** {comentario}")
+            st.caption(f"{politica}: {motivo}" if motivo else politica or "")
 
 
 # --- Pantalla principal ---
+
+def ir_al_siguiente(actual):
+    """Callback del botón: corre antes de dibujar la lista, por eso puede cambiar la selección."""
+    casos = consultar(
+        "SELECT review_id, status FROM app.cases ORDER BY array_position(%s, status), case_id",
+        (ORDEN_ESTADOS,),
+    )
+    siguiente = siguiente_caso(actual, casos)
+    if siguiente:
+        st.session_state["caso"] = siguiente
+    else:
+        st.toast("No hay más casos para revisar ni en cola.")
+
 
 def pantalla(review_id):
     estado_cola, resumen = consultar(
         "SELECT status, agent_summary FROM app.cases WHERE review_id = %s", (review_id,)
     )[0]
-    st.markdown(f"### Caso `{review_id[:8]}` · {ICONOS[estado_cola]} {ESTADOS[estado_cola]}")
+    titulo, boton = st.columns([5, 1], vertical_alignment="center")
+    titulo.markdown(f"### Caso `{review_id[:8]}` · {ICONOS[estado_cola]} {ESTADOS[estado_cola]}")
+    boton.button("Siguiente ⏭", on_click=ir_al_siguiente, args=(review_id,), width="stretch",
+                 help="El próximo caso para revisar; si no hay, el próximo en cola.")
 
     estado = cola.estado_del_caso(agente(), review_id)
     contexto = estado.values.get("contexto_caso") if estado else None

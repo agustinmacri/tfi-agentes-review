@@ -5,6 +5,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from src.agente.hitl import crear_serializador
 from src.agente.orquestador import crear_orquestador
 from src.interfaz.grafo import COLOR_ACTIVO, COLOR_VISITADO, dot
+from src.interfaz.navegacion import siguiente_caso
 from src.interfaz.recorrido import describir_paso
 from tests.test_orquestador import _analizador_que_agota_reintentos
 
@@ -34,3 +35,21 @@ def test_el_recorrido_cuenta_el_loop_de_reintentos():
     assert lineas[0].startswith("Contexto al 2018-03-21")
     assert "✗ rechazada (POL-01.T1)" in lineas[2]
     assert lineas[-1] == "Se agotaron los intentos (3): el caso completo va a una persona."
+
+
+CASOS = [("R1", "awaiting_approval"), ("R2", "awaiting_approval"), ("P1", "pending"), ("P2", "pending"), ("D1", "done")]
+
+
+def test_siguiente_va_primero_a_lo_que_espera_revision():
+    assert siguiente_caso("P1", CASOS) == "R1"
+    assert siguiente_caso("D1", CASOS) == "R1"
+
+
+def test_siguiente_recorre_en_orden_y_vuelve_al_principio():
+    assert siguiente_caso("R1", CASOS) == "R2"
+    assert siguiente_caso("R2", CASOS) == "P1"
+    assert siguiente_caso("P2", [("P1", "pending"), ("P2", "pending")]) == "P1"
+
+
+def test_siguiente_sin_nada_mas_devuelve_none():
+    assert siguiente_caso("P1", [("P1", "pending"), ("D1", "done")]) is None
