@@ -71,6 +71,33 @@ def ejecutar(funcion, *argumentos):
 
 # --- Barra lateral: el reloj y la cola ---
 
+PENDIENTES_VISIBLES = 50
+TERMINADOS_VISIBLES = 20
+
+
+def lista_de_casos():
+    """Los casos de la barra lateral, en orden: todos los que necesitan a alguien, los próximos
+    pendientes y los últimos terminados. "Siguiente" usa la misma lista: un caso que no está en la
+    lista no se puede seleccionar."""
+    return consultar(
+        """
+        WITH Lista AS (
+            (SELECT review_id, status, case_id, CAST(NULL AS TIMESTAMPTZ) AS finished_at FROM app.cases
+             WHERE status IN ('awaiting_approval', 'failed', 'in_progress'))
+            UNION ALL
+            (SELECT review_id, status, case_id, NULL FROM app.cases
+             WHERE status = 'pending' ORDER BY case_id LIMIT %(pendientes)s)
+            UNION ALL
+            (SELECT review_id, status, case_id, finished_at FROM app.cases
+             WHERE status IN ('done', 'escalated') ORDER BY finished_at DESC NULLS LAST LIMIT %(terminados)s)
+        )
+        SELECT review_id, status FROM Lista
+        ORDER BY array_position(%(orden)s, status), finished_at DESC NULLS LAST, case_id
+        """,
+        {"pendientes": PENDIENTES_VISIBLES, "terminados": TERMINADOS_VISIBLES, "orden": ORDEN_ESTADOS},
+    )
+
+
 def barra_lateral():
     st.sidebar.title("📦 Reclamos Olist")
 
@@ -94,14 +121,7 @@ def barra_lateral():
     st.sidebar.slider("Pausa entre pasos (s)", 0.0, 2.0, 0.6, 0.1, key="pausa",
                       help="Para seguir el grafo con la vista; 0 = lo más rápido posible.")
 
-    casos = consultar(
-        """
-        SELECT review_id, status FROM app.cases
-        ORDER BY array_position(%s, status), case_id
-        LIMIT 200
-        """,
-        (ORDEN_ESTADOS,),
-    )
+    casos = lista_de_casos()
     if not casos:
         st.sidebar.info("Simulá un día para cargar casos.")
         return None
@@ -305,7 +325,11 @@ def mostrar_revision(review_id, estado, lugar_grafo):
         st.caption("Elegí cómo cerrar cada escalamiento para confirmar.")
     if st.button("Confirmar decisiones", type="primary", width="stretch", disabled=falta):
         respuesta = {"decisiones": decisiones, "revisor": st.session_state.get("revisor", "revisor")}
-        correr_en_vivo(lugar_grafo, lambda al_avanzar: cola.reanudar_caso(agente(), review_id, respuesta, al_avanzar))
+        try:
+            correr_en_vivo(lugar_grafo, lambda al_avanzar: cola.reanudar_caso(agente(), review_id, respuesta, al_avanzar))
+        except Exception as error:
+            st.error(f"No se pudo guardar la decisión: {type(error).__name__}: {error}")
+            st.stop()
         st.rerun()
 
 
@@ -366,11 +390,7 @@ def mostrar_acciones_guardadas(review_id):
 
 def ir_al_siguiente(actual):
     """Callback del botón: corre antes de dibujar la lista, por eso puede cambiar la selección."""
-    casos = consultar(
-        "SELECT review_id, status FROM app.cases ORDER BY array_position(%s, status), case_id",
-        (ORDEN_ESTADOS,),
-    )
-    siguiente = siguiente_caso(actual, casos)
+    siguiente = siguiente_caso(actual, lista_de_casos())
     if siguiente:
         st.session_state["caso"] = siguiente
     else:
