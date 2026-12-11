@@ -53,3 +53,26 @@ def test_siguiente_recorre_en_orden_y_vuelve_al_principio():
 
 def test_siguiente_sin_nada_mas_devuelve_none():
     assert siguiente_caso("P1", [("P1", "pending"), ("D1", "done")]) is None
+
+
+
+def test_un_caso_automatico_no_dice_que_espero_a_una_persona():
+    automatica = {"ruta": "registrar", "estado": "pendiente",
+                  "propuesta": {"accion": "draft_customer_reply", "datos": {}}}
+    valores = {"tareas_despacho": [automatica]}
+
+    assert describir_paso("revisar_tareas_humanas", valores) == "Nada para revisar: todo se resolvió sin pausa."
+    assert describir_paso("registrar_decisiones", valores) == "Caso terminado."
+
+
+def test_un_caso_con_algo_para_aprobar_espera_a_la_persona():
+    para_aprobar = {"ruta": "aprobar", "estado": "pendiente", "indice": 0,
+                    "propuesta": {"accion": "issue_refund", "datos": {}}}
+
+    assert describir_paso("revisar_tareas_humanas", {"tareas_despacho": [para_aprobar]}) == "Esperando a quien revisa."
+
+
+def test_los_nodos_salteados_se_dibujan_punteados():
+    texto = dot(crear_orquestador().get_graph(), salteados={"cargar_contexto"})
+
+    assert 'style="rounded,filled,dashed"' in texto

@@ -22,8 +22,9 @@ def _id(nodo):
     return '"' + nodo.replace('"', "") + '"'
 
 
-def dot(grafo, activo=None, visitados=()):
-    """grafo: agente.get_graph(). activo: el nodo que se está ejecutando. visitados: los que ya corrieron."""
+def dot(grafo, activo=None, visitados=(), salteados=()):
+    """grafo: agente.get_graph(). activo: el nodo que se está ejecutando. visitados: los que ya corrieron.
+    salteados: los que corrieron sin hacer nada (la revisión humana cuando no había nada para revisar)."""
     lineas = [
         "digraph {",
         '  bgcolor="transparent"; rankdir=TB; nodesep=0.4; ranksep=0.35;',
@@ -34,9 +35,12 @@ def dot(grafo, activo=None, visitados=()):
         if nodo in ("__start__", "__end__"):
             lineas.append(f'  {_id(nodo)} [label="{NOMBRES[nodo]}", shape=oval, fillcolor="{COLOR_NORMAL}"];')
             continue
+        etiqueta = NOMBRES.get(nodo, nodo).replace("\n", "\\n")
+        if nodo in salteados and nodo != activo:
+            lineas.append(f'  {_id(nodo)} [label="{etiqueta}", fillcolor="{COLOR_NORMAL}", style="rounded,filled,dashed"];')
+            continue
         color = COLOR_ACTIVO if nodo == activo else COLOR_VISITADO if nodo in visitados else COLOR_NORMAL
         ancho = 3 if nodo == activo else 1
-        etiqueta = NOMBRES.get(nodo, nodo).replace("\n", "\\n")
         lineas.append(f'  {_id(nodo)} [label="{etiqueta}", fillcolor="{color}", penwidth={ancho}];')
     for flecha in grafo.edges:
         atributos = f'label=" {flecha.data}", style=dashed' if flecha.conditional and flecha.data else ""

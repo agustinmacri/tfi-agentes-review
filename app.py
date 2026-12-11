@@ -11,7 +11,7 @@ from src.context import get_case_context
 from src.database.connection import get_connection
 from src.interfaz.grafo import dot
 from src.interfaz.navegacion import siguiente_caso
-from src.interfaz.recorrido import ACCIONES, describir_paso
+from src.interfaz.recorrido import ACCIONES, describir_paso, paso_por_una_persona
 
 
 st.set_page_config(page_title="Reclamos Olist", page_icon="📦", layout="wide")
@@ -216,7 +216,8 @@ def mostrar_recorrido(review_id):
         return
     paso = st.slider("Paso", 1, len(pasos), len(pasos), key=f"paso:{review_id}") if len(pasos) > 1 else 1
     nodos = [nodo for nodo, _ in pasos]
-    st.graphviz_chart(dot(grafo(), activo=nodos[paso - 1], visitados=set(nodos[:paso - 1])))
+    salteados = set() if paso_por_una_persona(pasos[-1][1]) else {"revisar_tareas_humanas", "registrar_decisiones"}
+    st.graphviz_chart(dot(grafo(), activo=nodos[paso - 1], visitados=set(nodos[:paso - 1]), salteados=salteados))
     for numero, (nodo, valores) in enumerate(pasos[:paso], start=1):
         linea = f"{numero}. {describir_paso(nodo, valores)}"
         st.markdown(f"**{linea}**" if numero == paso else linea)
