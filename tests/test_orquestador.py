@@ -695,3 +695,22 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
         checkpoint = agente.get_state(config)
         assert checkpoint.next == ()
         assert checkpoint.values["decisiones_humanas"][0]["decision"] == "rechazar"
+
+
+def test_con_persistencia_el_grafo_guarda_antes_y_despues_de_la_revision():
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    grafo = crear_orquestador(checkpointer=InMemorySaver(), persistir=True).get_graph()
+    flechas = {(flecha.source, flecha.target) for flecha in grafo.edges}
+
+    assert ("preparar_despacho", "registrar_propuestas") in flechas
+    assert ("escalar_caso", "registrar_propuestas") in flechas
+    assert ("registrar_propuestas", "revisar_tareas_humanas") in flechas
+    assert ("revisar_tareas_humanas", "registrar_decisiones") in flechas
+    assert ("registrar_decisiones", "__end__") in flechas
+
+
+def test_sin_persistencia_el_grafo_no_toca_la_base():
+    nodos = set(crear_orquestador().get_graph().nodes)
+
+    assert not {"registrar_propuestas", "registrar_decisiones"} & nodos

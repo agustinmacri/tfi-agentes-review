@@ -5,6 +5,7 @@ from src.agente.estado import EstadoAgente
 from src.agente.observabilidad import instrumentar_nodo
 
 from src.agente.hitl import revisar_tareas_humanas
+from src.agente.persistencia import nodo_registrar_decisiones, nodo_registrar_propuestas
 
 from src.agente.nodos import (
     cargar_contexto,
@@ -17,7 +18,7 @@ from src.agente.nodos import (
 )
 
 
-def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, revision_humana=None):
+def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, revision_humana=None, persistir=False):
     # Por defecto hay revisión humana si hay checkpointer; la pausa necesita dónde guardar el caso.
     if revision_humana is None:
         revision_humana = checkpointer is not None
@@ -46,11 +47,25 @@ def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, r
         "agotado": "escalar_caso",
     })
 
+    # Después de la política: guardar las propuestas (opcional), revisión humana (opcional), fin.
+    if persistir:
+        grafo.add_node("registrar_propuestas", instrumentar_nodo("registrar_propuestas", nodo_registrar_propuestas))
+        grafo.add_edge("preparar_despacho", "registrar_propuestas")
+        grafo.add_edge("escalar_caso", "registrar_propuestas")
     if revision_humana:
         grafo.add_node("revisar_tareas_humanas", instrumentar_nodo("revisar_tareas_humanas", revisar_tareas_humanas))
-        grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
-        grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
-        grafo.add_edge("revisar_tareas_humanas", END)
+        if persistir:
+            grafo.add_edge("registrar_propuestas", "revisar_tareas_humanas")
+            # Las decisiones se guardan en un nodo aparte: revisar_tareas_humanas se repite al reanudar.
+            grafo.add_node("registrar_decisiones", instrumentar_nodo("registrar_decisiones", nodo_registrar_decisiones))
+            grafo.add_edge("revisar_tareas_humanas", "registrar_decisiones")
+            grafo.add_edge("registrar_decisiones", END)
+        else:
+            grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
+            grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
+            grafo.add_edge("revisar_tareas_humanas", END)
+    elif persistir:
+        grafo.add_edge("registrar_propuestas", END)
     else:
         grafo.add_edge("preparar_despacho", END)
         grafo.add_edge("escalar_caso", END)

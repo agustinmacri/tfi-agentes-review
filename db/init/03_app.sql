@@ -8,6 +8,7 @@ CREATE TABLE app.cases (
     status        TEXT NOT NULL DEFAULT 'pending'
                   CHECK (status IN ('pending', 'in_progress', 'awaiting_approval', 'done', 'escalated', 'failed')),
     agent_summary TEXT,                      -- diagnóstico del agente
+    thread_id     TEXT,                      -- hilo de LangGraph del último procesamiento (para reanudar)
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at   TIMESTAMPTZ
 );
@@ -15,16 +16,29 @@ CREATE TABLE app.cases (
 CREATE TABLE app.actions (
     action_id    SERIAL PRIMARY KEY,
     case_id      INT NOT NULL REFERENCES app.cases,
+    indice       INT NOT NULL,               -- posición entre las propuestas del agente; -1 = el caso completo escalado
     action_type  TEXT NOT NULL
-                 CHECK (action_type IN ('refund', 'reship', 'flag_seller', 'reply', 'escalate')),
+                 CHECK (action_type IN ('refund', 'reship', 'flag_seller', 'reply', 'escalate', 'close')),
     params       JSONB,                      -- lo que propuso el agente
     reasoning    TEXT,                       -- por qué (se le muestra a quien aprueba)
+    politica_id  TEXT,                       -- la regla que decidió (POL-01.P, POL-05...)
+    motivo_politica TEXT,                    -- la explicación de esa regla
+    monto        NUMERIC(10, 2),             -- calculado por la política, no por el LLM
     status       TEXT NOT NULL
                  CHECK (status IN ('proposed', 'pending_approval', 'approved', 'rejected', 'executed')),
-    decided_by   TEXT,                       -- 'auto' o el nombre de la persona
+    decided_by   TEXT,                       -- 'auto' o quien revisó
     final_params JSONB,                      -- lo que se ejecutó, si la persona lo modificó
+    comentario   TEXT,                       -- lo que escribió quien revisó
+    resuelto_por_fuera BOOLEAN NOT NULL DEFAULT FALSE,  -- rechazada, pero la persona se ocupa fuera del sistema
     decided_at   TIMESTAMPTZ,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (case_id, indice)                 -- registrar dos veces el mismo caso no duplica acciones
+);
+
+-- Reloj simulado: los datos son de 2018, cada "día siguiente" carga las reseñas de ese día.
+CREATE TABLE app.reloj (
+    id    BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (id),   -- una sola fila
+    fecha DATE NOT NULL
 );
 
 CREATE TABLE app.tool_calls (

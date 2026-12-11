@@ -23,6 +23,10 @@ GRANT USAGE ON SCHEMA app TO :"agent_user";
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA app TO :"agent_user";
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA app TO :"agent_user";   -- para los SERIAL
 
+-- checkpoints: tablas de LangGraph para pausar y reanudar casos. El agente las crea
+-- (PostgresSaver.setup) solo en su propio esquema.
+CREATE SCHEMA checkpoints AUTHORIZATION :"agent_user";
+
 -- tablas que se agreguen más adelante en app reciben los mismos permisos
 ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT SELECT, INSERT, UPDATE ON TABLES TO :"agent_user";
 ALTER DEFAULT PRIVILEGES IN SCHEMA app GRANT USAGE ON SEQUENCES TO :"agent_user";

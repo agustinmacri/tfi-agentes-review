@@ -112,7 +112,8 @@ Cambiá la contraseña y el puerto si los modificaste en el `.env`.
 | Schema | Qué tiene |
 |---|---|
 | `olist` | Los datos del dataset, solo lectura: `orders`, `order_items`, `order_reviews`, `order_payments`, `customers`, `sellers`, `products`, `product_category_name_translation` |
-| `app` | Lo que escribe el agente: `cases`, `actions`, `tool_calls` (vacías al principio) |
+| `app` | Lo que escribe el agente: `cases` (la cola: un caso por reseña), `actions` (lo que propuso el agente y lo que decidió la persona), `reloj` (la fecha simulada) y `tool_calls`, que no se usa: la traza de cada paso queda en Langfuse (ver `docs/observabilidad.md`) |
+| `checkpoints` | Las tablas de LangGraph para pausar y reanudar casos. Las crea el agente la primera vez que arranca la app (`PostgresSaver.setup`) |
 
 | Usuario | Para qué |
 |---|---|
