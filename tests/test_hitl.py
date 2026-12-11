@@ -92,21 +92,21 @@ def test_revisar_aprobaciones_multiples_registra_una_decision_por_tarea(
     assert estado["tareas_despacho"][1]["estado"] == "pendiente"
 
 
+class _HojaCapturada(Exception):
+    pass
+
+
 def _capturar_hoja(monkeypatch, estado):
-    """Ejecuta la revisión y devuelve lo que vio la persona."""
+    """Ejecuta la revisión hasta la pausa y devuelve lo que vio la persona."""
     vistas = []
 
     def responder_revision(datos_para_revision):
         vistas.append(datos_para_revision)
-        decision_por_ruta = {"aprobar": "aprobar", "escalar": "confirmar_escalamiento"}
-        decisiones = [
-            {"posicion": tarea["posicion"], "decision": decision_por_ruta[tarea["ruta"]]}
-            for tarea in datos_para_revision["tareas_humanas"]
-        ]
-        return {"decisiones": decisiones}
+        raise _HojaCapturada
 
     monkeypatch.setattr(hitl, "interrupt", responder_revision)
-    hitl.revisar_tareas_humanas(estado)
+    with pytest.raises(_HojaCapturada):
+        hitl.revisar_tareas_humanas(estado)
     return vistas[0]["tareas_humanas"]
 
 
@@ -154,7 +154,7 @@ def test_hoja_de_escalamiento_del_caso_muestra_historial(monkeypatch):
     assert hoja == [{
         "posicion": 0,
         "ruta": "escalar",
-        "decisiones_posibles": ["confirmar_escalamiento"],
+        "decisiones_posibles": ["rechazar"],
         "motivo_escalamiento": "reintentos_agotados",
         "rechazos_previos": rechazos,
         "propuestas": propuestas,
@@ -198,7 +198,7 @@ def test_hoja_de_escalamiento_por_propuesta_muestra_politica(monkeypatch):
         (
             {"decisiones": [
                 {"posicion": 0, "decision": "aprobar"},
-                {"posicion": 1, "decision": "confirmar_escalamiento"},
+                {"posicion": 1, "decision": "resolver_manualmente"},
             ]},
             "La decisión no corresponde a la ruta de la tarea",
         ),

@@ -28,6 +28,7 @@ class Tarea(TypedDict):
     propuesta_original: NotRequired[dict[str, Any]]
     resultado_original: NotRequired[Resultado]
     comentario_humano: NotRequired[str]
+    resuelto_por_fuera: NotRequired[bool]
 
 
 class EstadoAgente(TypedDict):
@@ -41,5 +42,6 @@ class EstadoAgente(TypedDict):
     intentos: NotRequired[int]
     rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
     stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
-    # {"posicion", "decision"} y, si es "modificar", también "cambios" y "comentario".
+    # {"posicion", "decision"}; "modificar" suma "cambios" y "comentario"; "rechazar" puede sumar
+    # "resuelto_por_fuera" y "comentario".
     decisiones_humanas: NotRequired[list[dict[str, Any]]]

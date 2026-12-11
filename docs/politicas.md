@@ -17,7 +17,7 @@ La decisión define la ruta, salvo en los rechazos:
 
 | Decisión | Ruta | Qué pasa |
 |---|---|---|
-| `permitida` | `registrar` | Se registra sin aprobación. |
+| `permitida` | `registrar` | Se registra sin aprobación. Excepción: si el caso ya pasa por una persona, la respuesta al cliente también (ver Revisión humana). |
 | `requiere_aprobacion` | `aprobar` | Lo aprueba una persona (acciones con costo). |
 | `rechazada` | `rechazar` | Error que el LLM puede corregir: recibe el `motivo` y propone de nuevo. |
 | `rechazada` (`escalar=True`) | `escalar` | Reintentar no lo arregla (contradicción, tope): va a una persona. |
@@ -174,6 +174,24 @@ Siempre `permitida`, con ruta `escalar`. El motivo y lo que hay que verificar lo
 | C4 | También se propuso un reembolso, reenvío, señalamiento o escalamiento. | `rechazada` |
 | — | Motivo `sin_texto_sin_incidencia` y la reseña tiene texto. | `rechazada` |
 | — | Todo lo anterior se cumple. | `permitida` |
+
+## Revisión humana
+
+`src/agente/hitl.py`. Cuando un caso tiene tareas con ruta `aprobar` o `escalar`, el grafo se pausa y quien revisa recibe una hoja con esas tareas. **Si el caso ya pasa por una persona, la respuesta al cliente (`draft_customer_reply`) también va a la hoja**, aunque la política la haya permitido: puede mencionar algo que esa persona rechace o cambie.
+
+| Ruta de la tarea | Decisiones |
+|---|---|
+| `aprobar` | aprobar, rechazar, modificar (si la acción tiene campos modificables) |
+| `escalar` | rechazar, modificar (si la acción tiene campos modificables) |
+| `registrar` (solo la respuesta al cliente) | aprobar, rechazar, modificar |
+
+Quien revisa es el último nivel: no hay a quién derivarle un escalamiento.
+
+- **Rechazar** no ejecuta la acción. Con `resuelto_por_fuera: true`, la persona indica que el caso necesita algo y se ocupa fuera del sistema; en ese caso el comentario es obligatorio. Sin la marca, el comentario es opcional.
+- **Modificar** cambia solo cómo se resuelve, no sobre qué: `issue_refund` (`tipo_reembolso`, `item_ids`), `reship_items` (`item_ids`), `flag_seller` (`metrica`), `draft_customer_reply` (`texto_respuesta`). Lleva comentario obligatorio. Se guardan la propuesta y el resultado originales.
+- **Las decisiones vuelven a pasar por la política.** Una modificación que no la cumple se devuelve con el motivo. Y si un rechazo o una modificación hace que otra propuesta deje de cumplirla (por ejemplo, una respuesta que menciona un reembolso rechazado, POL-04.D2), se vuelve a preguntar indicando cuál.
+- Lo que la persona rechaza en la misma respuesta no cuenta para la política: se puede rechazar un reenvío y pasar ese ítem al reembolso.
+- La política no controla el idioma de un texto modificado: tiene que estar en portugués.
 
 ## Limitaciones y temas abiertos
 

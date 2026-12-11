@@ -514,6 +514,12 @@ def test_escalar_caso_mixto_cuenta_como_max_reintentos():
 
     assert cambios["stop_reason"] == "max_reintentos"
 
+RESUELTO_POR_FUERA = {
+    "posicion": 0, "decision": "rechazar", "resuelto_por_fuera": True,
+    "comentario": "Llamé al cliente y lo resuelvo por fuera del sistema.",
+}
+
+
 def _crear_checkpointer_hitl():
     from langgraph.checkpoint.memory import InMemorySaver
     from src.agente.hitl import crear_serializador
@@ -575,7 +581,7 @@ def test_hitl_reanuda_el_grafo_desde_el_checkpoint():
     assert llamadas_al_analizador == 3
 
     resultado = agente_prueba.invoke(
-        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+        Command(resume={"decisiones": [RESUELTO_POR_FUERA]}),
         config=config,
     )
 
@@ -583,10 +589,8 @@ def test_hitl_reanuda_el_grafo_desde_el_checkpoint():
     assert resultado["stop_reason"] == "max_reintentos"
     assert resultado["tareas_despacho"][0]["ruta"] == "escalar"
     assert llamadas_al_analizador == 3
-    assert agente_prueba.get_state(config).values["decisiones_humanas"] == [
-        {"posicion": 0, "decision": "confirmar_escalamiento"}
-    ]
-    assert resultado["tareas_despacho"][0]["estado"] == "escalada"
+    assert agente_prueba.get_state(config).values["decisiones_humanas"] == [RESUELTO_POR_FUERA]
+    assert resultado["tareas_despacho"][0]["estado"] == "rechazada"
 
 
 def test_hitl_permite_corregir_una_decision_invalida():
@@ -617,13 +621,13 @@ def test_hitl_permite_corregir_una_decision_invalida():
     assert "decisiones_humanas" not in agente_prueba.get_state(config).values
 
     agente_prueba.invoke(
-        Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+        Command(resume={"decisiones": [RESUELTO_POR_FUERA]}),
         config=config,
     )
 
     checkpoint = agente_prueba.get_state(config)
     assert checkpoint.next == ()
-    assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
+    assert checkpoint.values["decisiones_humanas"][0]["decision"] == "rechazar"
 
 def test_checkpointer_sin_revision_humana_no_pausa():
     agente_prueba = crear_orquestador(
@@ -684,10 +688,10 @@ def test_hitl_reanuda_desde_una_nueva_conexion_postgres():
         assert agente.get_state(config).next == ("revisar_tareas_humanas",)
 
         agente.invoke(
-            Command(resume={"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]}),
+            Command(resume={"decisiones": [RESUELTO_POR_FUERA]}),
             config=config,
         )
 
         checkpoint = agente.get_state(config)
         assert checkpoint.next == ()
-        assert checkpoint.values["decisiones_humanas"][0]["decision"] == "confirmar_escalamiento"
+        assert checkpoint.values["decisiones_humanas"][0]["decision"] == "rechazar"
