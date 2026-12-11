@@ -60,6 +60,33 @@ docker exec -it olist_db psql -U olist -d olist
 
 **Ojo con las reseñas:** una misma reseña puede cubrir varios pedidos del mismo cliente (Olist parte el carrito en un pedido por vendedor). Por eso `order_reviews` tiene clave `(review_id, order_id)` y no se deduplica por `review_id`.
 
+## La app
+
+Una interfaz en Streamlit para operar el agente: la cola de casos, el reclamo, el grafo del agente paso a paso y la revisión humana.
+
+**Con Docker (base + app):**
+
+```bash
+docker compose up -d --build
+```
+
+y abrir http://localhost:8501. Necesita `GEMINI_API_KEY` en el `.env`.
+
+**Sin Docker la app** (la base sigue en Docker), desde la raíz del repo y con el entorno de Python activo:
+
+```bash
+streamlit run app.py
+```
+
+Cómo se usa:
+
+1. **Simular día siguiente** carga como casos las reseñas de 1 o 2 estrellas del día siguiente de la fecha simulada. Con **Mover el reloj** se elige desde cuándo empezar: los datos arrancan en octubre de 2016 con muy pocas reseñas por día; desde 2018 hay unas 20.
+2. Elegir un caso de la lista y **Procesar este caso**: el grafo se ilumina nodo a nodo mientras el agente trabaja (cada caso es una llamada a Gemini o más, si la política le rechaza propuestas).
+3. Si el caso necesita una persona, a la derecha aparece la hoja: aprobar, rechazar (con la opción "lo resuelvo por fuera") o modificar. Si una decisión no cumple la política, se vuelve a preguntar con el motivo.
+4. Un caso terminado muestra lo que quedó registrado en `app.actions`, y el grafo permite repasar el recorrido paso a paso, sin volver a llamar a Gemini.
+
+Si Gemini devuelve un error (por ejemplo, la cuota del plan gratuito), el caso queda como fallido y se puede volver a la cola.
+
 ## Estructura
 
 ```
@@ -68,19 +95,28 @@ olist_claims_agent/
 ├── db/init/           # SQL y scripts que Postgres corre al crear la base
 ├── docs/              # propuesta y guías
 ├── notebooks/         # exploración y pruebas
+├── benchmark/         # casos de evaluación y métricas
 ├── src/
+│   ├── agente/        # el grafo de LangGraph: nodos, Gemini, revisión humana, persistencia
+│   ├── politicas/     # las reglas que deciden cada acción (el código decide, no el LLM)
+│   ├── tools/         # las 6 acciones que puede proponer el LLM
+│   ├── skills/        # la skill verificar-reclamo: procedimiento, políticas y ejemplos para Gemini
+│   ├── interfaz/      # piezas de la app que no dependen de Streamlit (dibujo del grafo, recorrido)
 │   ├── database/      # conexión a Postgres (usuario agent)
 │   ├── queries/       # consultas de lectura: las corre el código, no el LLM
+│   ├── cola.py        # la cola de casos y el reloj simulado
 │   ├── context.py     # arma el paquete de contexto de cada caso, a la fecha de la reseña
 │   └── serialization.py  # único punto de conversión a JSON
 ├── tests/
-├── docker-compose.yml
+├── app.py             # la interfaz (Streamlit)
+├── Dockerfile         # imagen de la app
+├── docker-compose.yml # base + app
 └── .env.example
 ```
 
 📐 Cómo se llaman las funciones entre sí y qué devuelve el paquete de contexto: [`docs/arquitectura.md`](docs/arquitectura.md)
 
-**`queries/` no son herramientas del LLM.** Las consultas de lectura las corre el código antes de llamar al LLM y se le pasan como contexto. Las herramientas (*tools*) son las acciones que el LLM elige (`issue_refund`, `flag_seller`, …) e irán en `src/tools/`. Ver `docs/propuesta.md`, sección 3.
+**`queries/` no son herramientas del LLM.** Las consultas de lectura las corre el código antes de llamar al LLM y se le pasan como contexto. Las herramientas (*tools*) son las acciones que el LLM elige (`issue_refund`, `flag_seller`, …) y están en `src/tools/`. Ver `docs/propuesta.md`, sección 3.
 
 ### Requisitos de Python
 

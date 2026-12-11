@@ -155,5 +155,5 @@ def nodo_registrar_propuestas(estado):
 
 def nodo_registrar_decisiones(estado):
     with get_connection() as conexion:
-        registrar_decisiones(conexion, estado)
+        registrar_decisiones(conexion, estado, revisor=estado.get("revisor", "revisor"))
     return {}

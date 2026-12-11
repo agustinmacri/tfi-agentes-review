@@ -1,0 +1,11 @@
+.git
+.venv
+venv
+data
+.env
+**/__pycache__
+.pytest_cache
+benchmark/results.json
+benchmark/metrics_results.json
+benchmark/run_metadata.json
+notebooks

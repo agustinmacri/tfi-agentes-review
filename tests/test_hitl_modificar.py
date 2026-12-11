@@ -381,3 +381,11 @@ def test_un_comentario_que_no_es_texto_vuelve_a_preguntar(monkeypatch):
                        {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
 
     assert "comentario" in hojas[1]["error"]
+
+
+def test_el_nombre_de_quien_revisa_queda_en_el_estado(monkeypatch):
+    estado = estado_del_caso(escalamiento())
+
+    cambios, _ = revisar(monkeypatch, estado, {"revisor": "  Eche ", "decisiones": [{"posicion": 0, "decision": "rechazar"}]})
+
+    assert cambios["revisor"] == "Eche"

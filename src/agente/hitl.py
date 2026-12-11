@@ -253,6 +253,8 @@ def revisar_tareas_humanas(estado):
             datos_revision = {**datos_revision, "error": str(error)}
             continue
         cambios["tareas_despacho"] = _aplicar_decisiones(tareas, cambios["decisiones_humanas"], modificaciones)
+        if isinstance(respuesta.get("revisor"), str) and respuesta["revisor"].strip():
+            cambios["revisor"] = respuesta["revisor"].strip()
         return cambios
 
 

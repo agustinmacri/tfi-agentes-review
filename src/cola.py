@@ -75,6 +75,15 @@ def tomar_siguiente(conexion):
     return fila[0] if fila else None
 
 
+def tomar_caso(conexion, review_id):
+    """Marca en curso un caso pendiente puntual. Devuelve True si estaba pendiente."""
+    fila = conexion.execute(
+        "UPDATE app.cases SET status = 'in_progress' WHERE review_id = %s AND status = 'pending' RETURNING case_id",
+        (review_id,),
+    ).fetchone()
+    return fila is not None
+
+
 def marcar_fallido(conexion, review_id, motivo):
     conexion.execute(
         "UPDATE app.cases SET status = 'failed', agent_summary = %s, finished_at = now() WHERE review_id = %s",
@@ -125,13 +134,29 @@ def _conexion(conexion):
     return nullcontext(conexion) if conexion is not None else get_connection()
 
 
-def procesar_caso(agente, review_id, conexion=None):
+def _correr(agente, entrada, hilo, al_avanzar):
+    """Corre el grafo nodo a nodo (para mostrarlo en vivo) y devuelve el estado final, con la hoja
+    de revisión en "__interrupt__" si quedó pausado."""
+    if not hasattr(agente, "stream"):
+        return agente.invoke(entrada, _config(hilo))
+    for paso in agente.stream(entrada, _config(hilo), stream_mode="updates"):
+        for nodo in paso:
+            if nodo != "__interrupt__" and al_avanzar:
+                al_avanzar(nodo)
+    estado = agente.get_state(_config(hilo))
+    resultado = dict(estado.values)
+    if estado.interrupts:
+        resultado["__interrupt__"] = estado.interrupts
+    return resultado
+
+
+def procesar_caso(agente, review_id, conexion=None, al_avanzar=None):
     """Corre el agente sobre un caso, en un hilo nuevo. Si falla, el caso queda en failed y el error
-    se propaga."""
+    se propaga. al_avanzar(nodo) se llama cada vez que termina un nodo."""
     with _conexion(conexion) as c:
         hilo = _nuevo_hilo(c, review_id)
     try:
-        resultado = agente.invoke({"id_resena": review_id, "contexto_caso": None}, _config(hilo))
+        resultado = _correr(agente, {"id_resena": review_id, "contexto_caso": None}, hilo, al_avanzar)
     except Exception as error:
         with _conexion(conexion) as c:
             marcar_fallido(c, review_id, f"{type(error).__name__}: {error}")
@@ -142,20 +167,45 @@ def procesar_caso(agente, review_id, conexion=None):
     return resultado
 
 
-def procesar_siguiente(agente):
+def procesar_siguiente(agente, al_avanzar=None):
     """Toma el siguiente caso pendiente y lo procesa. Devuelve (review_id, resultado) o None."""
     with get_connection() as conexion:
         review_id = tomar_siguiente(conexion)
     if review_id is None:
         return None
-    return review_id, procesar_caso(agente, review_id)
+    return review_id, procesar_caso(agente, review_id, al_avanzar=al_avanzar)
 
 
-def reanudar_caso(agente, review_id, respuesta):
+def reanudar_caso(agente, review_id, respuesta, al_avanzar=None):
     """Le pasa al caso pausado la respuesta de quien revisa: {"decisiones": [...]}."""
     with get_connection() as conexion:
         hilo = hilo_del_caso(conexion, review_id)
-    return agente.invoke(Command(resume=respuesta), _config(hilo))
+    return _correr(agente, Command(resume=respuesta), hilo, al_avanzar)
+
+
+def estado_del_caso(agente, review_id):
+    """El último estado guardado del caso (o None si nunca se procesó)."""
+    with get_connection() as conexion:
+        hilo = hilo_del_caso(conexion, review_id)
+    if hilo is None:
+        return None
+    return agente.get_state(_config(hilo))
+
+
+def recorrido_del_caso(agente, review_id):
+    """Los pasos que hizo el agente en el caso, en orden, leídos de los checkpoints (sin llamar a
+    Gemini). Cada paso: (nodo, estado después de ese nodo)."""
+    with get_connection() as conexion:
+        hilo = hilo_del_caso(conexion, review_id)
+    if hilo is None:
+        return []
+    historia = list(reversed(list(agente.get_state_history(_config(hilo)))))
+    pasos = []
+    for antes, despues in zip(historia, historia[1:]):
+        for nodo in antes.next:
+            if nodo != "__start__":
+                pasos.append((nodo, despues.values))
+    return pasos
 
 
 # --- El agente con checkpoints y persistencia ---
