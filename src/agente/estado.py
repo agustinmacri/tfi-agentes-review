@@ -24,6 +24,10 @@ class Tarea(TypedDict):
     resultados: NotRequired[list[Resultado]]
     motivo: NotRequired[str]
     rechazos_previos: NotRequired[list[Rechazo]]
+    # Si la persona la modificó (hitl.py): la propuesta y el resultado de antes, y por qué.
+    propuesta_original: NotRequired[dict[str, Any]]
+    resultado_original: NotRequired[Resultado]
+    comentario_humano: NotRequired[str]
 
 
 class EstadoAgente(TypedDict):
@@ -37,4 +41,5 @@ class EstadoAgente(TypedDict):
     intentos: NotRequired[int]
     rechazos_previos: NotRequired[Annotated[list[Rechazo], operator.add]]
     stop_reason: NotRequired[Literal["final", "max_reintentos", "sin_propuestas"]]
-    decisiones_humanas: NotRequired[list[dict[str, int | str]]]
+    # {"posicion", "decision"} y, si es "modificar", también "cambios" y "comentario".
+    decisiones_humanas: NotRequired[list[dict[str, Any]]]

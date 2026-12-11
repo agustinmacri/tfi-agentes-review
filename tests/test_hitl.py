@@ -129,7 +129,9 @@ def test_hoja_de_aprobacion_muestra_politica_y_monto(monkeypatch):
     assert hoja == [{
         "posicion": 0,
         "ruta": "aprobar",
+        "decisiones_posibles": ["aprobar", "rechazar", "modificar"],
         "propuesta": propuesta,
+        "campos_modificables": ["tipo_reembolso", "item_ids"],
         "politica_id": "POL-01.TOPE",
         "motivo": "Reembolso dentro del tope; requiere aprobación.",
         "monto_calculado": 82.77,
@@ -152,6 +154,7 @@ def test_hoja_de_escalamiento_del_caso_muestra_historial(monkeypatch):
     assert hoja == [{
         "posicion": 0,
         "ruta": "escalar",
+        "decisiones_posibles": ["confirmar_escalamiento"],
         "motivo_escalamiento": "reintentos_agotados",
         "rechazos_previos": rechazos,
         "propuestas": propuestas,
