@@ -2,6 +2,7 @@
 from langgraph.graph import StateGraph, START, END
 
 from src.agente.estado import EstadoAgente
+from src.agente.observabilidad import instrumentar_nodo
 
 from src.agente.hitl import revisar_tareas_humanas
 
@@ -26,11 +27,11 @@ def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, r
     grafo = StateGraph(EstadoAgente)
 
     # Nodos
-    grafo.add_node("cargar_contexto", cargar_contexto)
-    grafo.add_node("analizar_reclamo", funcion_analisis)
-    grafo.add_node("validar_politicas", validar_politicas)
-    grafo.add_node("preparar_despacho", preparar_despacho)
-    grafo.add_node("escalar_caso", escalar_caso)
+    grafo.add_node("cargar_contexto", instrumentar_nodo("cargar_contexto", cargar_contexto))
+    grafo.add_node("analizar_reclamo", instrumentar_nodo("analizar_reclamo", funcion_analisis))
+    grafo.add_node("validar_politicas", instrumentar_nodo("validar_politicas", validar_politicas))
+    grafo.add_node("preparar_despacho", instrumentar_nodo("preparar_despacho", preparar_despacho))
+    grafo.add_node("escalar_caso", instrumentar_nodo("escalar_caso", escalar_caso))
 
     # Las flechas
     grafo.add_edge(START, "cargar_contexto")
@@ -46,7 +47,7 @@ def crear_orquestador(funcion_analisis=analizar_reclamo, *, checkpointer=None, r
     })
 
     if revision_humana:
-        grafo.add_node("revisar_tareas_humanas", revisar_tareas_humanas)
+        grafo.add_node("revisar_tareas_humanas", instrumentar_nodo("revisar_tareas_humanas", revisar_tareas_humanas))
         grafo.add_edge("preparar_despacho", "revisar_tareas_humanas")
         grafo.add_edge("escalar_caso", "revisar_tareas_humanas")
         grafo.add_edge("revisar_tareas_humanas", END)

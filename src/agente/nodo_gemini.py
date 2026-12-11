@@ -1,3 +1,7 @@
+import httpx2
+
+from google.genai import errors
+
 from src.agente.estado import EstadoAgente
 from src.agente.gemini import generar_propuestas
 
@@ -10,14 +14,39 @@ def analizar_reclamo_con_gemini(
     para generar propuestas de resolución.
     """
 
-    # 1. Obtener el contexto del caso.
     contexto = estado["contexto_caso"]
 
     if contexto is None:
         raise ValueError("No se puede analizar un reclamo sin contexto")
 
-    # 2. Consultar a Gemini.
-    propuestas = generar_propuestas(contexto, feedback=estado.get("rechazos_previos", []))
-        
-    # 3. Devolver las propuestas al estado.
+    try:
+        propuestas = generar_propuestas(
+            contexto,
+            feedback=estado.get("rechazos_previos", []),
+        )
+
+    except (
+        httpx2.TimeoutException,
+        httpx2.NetworkError,
+        errors.ServerError,
+    ) as error:
+        propuestas = [
+            {
+                "accion": "escalate_to_human",
+                "datos": {
+                    "tipo_reclamo": "otro",
+                    "justificacion": (
+                        "No fue posible completar el análisis "
+                        "automático debido a una falla de Gemini."
+                    ),
+                    "motivo": "otro",
+                    "pendiente_de_verificar": (
+                        "Revisar manualmente el reclamo y "
+                        "determinar la resolución correspondiente. "
+                        f"Error técnico: {type(error).__name__}."
+                    ),
+                },
+            }
+        ]
+
     return {"propuestas": propuestas}
