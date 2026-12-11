@@ -27,28 +27,42 @@ def abrir_checkpointer_postgres(dsn):
         yield PostgresSaver(conexion, serde=crear_serializador())
 
 
-# Rutas que necesitan una persona; las posiciones de la hoja cuentan solo estas tareas.
+# Rutas que necesitan una persona; las posiciones de la hoja cuentan solo las tareas humanas.
 RUTAS_HUMANAS = ("aprobar", "escalar")
+
+
+def _es_respuesta(tarea):
+    return (tarea.get("propuesta") or {}).get("accion") == "draft_customer_reply"
+
+
+def _indices_humanos(tareas):
+    """Para cada posición de la hoja, el índice de su tarea en tareas_despacho.
+
+    Si el caso ya pasa por una persona, la respuesta al cliente también: puede mencionar lo que
+    esa persona rechace o cambie.
+    """
+    humanos = [indice for indice, tarea in enumerate(tareas) if tarea["ruta"] in RUTAS_HUMANAS]
+    if not humanos:
+        return []
+    respuestas = [indice for indice, tarea in enumerate(tareas) if tarea["ruta"] == "registrar" and _es_respuesta(tarea)]
+    return sorted(humanos + respuestas)
 
 
 def obtener_tareas_humanas(tareas):
     """Devuelve las tareas de despacho que requieren intervención humana."""
-    return [
-        tarea
-        for tarea in tareas
-        if tarea["ruta"] in RUTAS_HUMANAS
-    ]
+    return [tareas[indice] for indice in _indices_humanos(tareas)]
 
 
 # --- Qué puede decidir la persona ---
 
 # Campos que la persona puede cambiar al modificar. Ajusta CÓMO se resuelve el caso, no
 # SOBRE QUÉ: el pedido (order_id) y el vendedor (seller_id) no se cambian; para eso se rechaza.
-# Las acciones que no están acá (responder, escalar, cerrar) no se modifican.
+# Las acciones que no están acá (escalar, cerrar) no se modifican.
 CAMPOS_MODIFICABLES = {
     "issue_refund": ("tipo_reembolso", "item_ids"),
     "reship_items": ("item_ids",),
     "flag_seller": ("metrica",),
+    "draft_customer_reply": ("texto_respuesta",),
 }
 
 LARGO_MIN_COMENTARIO = 10
@@ -68,8 +82,16 @@ def campos_modificables(tarea):
 
 
 def decisiones_posibles(tarea):
-    """Las decisiones que acepta la tarea según su ruta."""
-    base = {"aprobar": ["aprobar", "rechazar"], "escalar": ["confirmar_escalamiento"]}[tarea["ruta"]]
+    """Las decisiones que acepta la tarea según su ruta.
+
+    Quien revisa es el último nivel: un escalamiento no se confirma, se rechaza (marcando si lo
+    resuelve por fuera del sistema) o se modifica si la acción lo permite.
+    """
+    base = {
+        "aprobar": ["aprobar", "rechazar"],
+        "registrar": ["aprobar", "rechazar"],
+        "escalar": ["rechazar"],
+    }[tarea["ruta"]]
     if campos_modificables(tarea):
         return base + ["modificar"]
     return base
@@ -104,27 +126,27 @@ ESTADO_POR_DECISION = {
     "aprobar": "aprobada",
     "rechazar": "rechazada",
     "modificar": "modificada",
-    "confirmar_escalamiento": "escalada",
 }
 
 
-def _indices_humanos(tareas):
-    """Para cada posición de la hoja, el índice de su tarea en tareas_despacho."""
-    return [indice for indice, tarea in enumerate(tareas) if tarea["ruta"] in RUTAS_HUMANAS]
+def _revalidar_caso(estado, tareas, decisiones):
+    """Aplica los cambios y rechazos de la persona y vuelve a pasar el caso por la política.
 
-
-def _revalidar_modificaciones(estado, tareas, decisiones):
-    """Aplica los cambios de la persona y vuelve a pasar el caso por la política.
-
-    Devuelve {índice de la tarea: (propuesta nueva, resultado nuevo)}. Una persona no puede
-    saltarse la política: si el cambio no queda aprobable, o hace que otra propuesta del caso
-    deje de cumplirla (por ejemplo, reembolsar y reenviar el mismo ítem), es un error.
+    Devuelve {índice de la tarea: (propuesta nueva, resultado nuevo)} de las modificadas. Una
+    persona no puede saltarse la política: si un cambio no la cumple, o si las decisiones hacen
+    que otra propuesta deje de cumplirla (reenviar un ítem que se reembolsa, o una respuesta que
+    menciona un reembolso rechazado), es un error.
     """
-    modificaciones = [item for item in decisiones if item["decision"] == "modificar"]
-    if not modificaciones:
+    indices_humanos = _indices_humanos(tareas)
+    # Solo cuentan las tareas por propuesta; el escalamiento del caso completo no tiene "indice".
+    cambian = [
+        item for item in decisiones
+        if item["decision"] in ("modificar", "rechazar") and "indice" in tareas[indices_humanos[item["posicion"]]]
+    ]
+    if not cambian:
         return {}
 
-    indices_humanos = _indices_humanos(tareas)
+    modificaciones = [item for item in cambian if item["decision"] == "modificar"]
     propuestas = [dict(propuesta) for propuesta in estado["propuestas"]]
     resultados_antes = estado["resultados_validacion"]
 
@@ -140,7 +162,7 @@ def _revalidar_modificaciones(estado, tareas, decisiones):
     # Lo que la persona rechaza en esta misma respuesta no se va a ejecutar: no cuenta para la política.
     rechazadas = {
         tareas[indices_humanos[item["posicion"]]]["indice"]
-        for item in decisiones
+        for item in cambian
         if item["decision"] == "rechazar"
     }
     vigentes = [indice for indice in range(len(propuestas)) if indice not in rechazadas]
@@ -151,17 +173,20 @@ def _revalidar_modificaciones(estado, tareas, decisiones):
 
     for indice, (_, posicion) in modificadas.items():
         resultado = resultados[indice]
-        if resultado.ruta != "aprobar":
+        if resultado.ruta not in ("aprobar", "registrar"):
             raise ValueError(
                 f"La modificación de la tarea {posicion} no cumple la política "
                 f"({resultado.politica_id}): {resultado.motivo}"
             )
 
+    posicion_de = {tareas[i]["indice"]: posicion for posicion, i in enumerate(indices_humanos) if "indice" in tareas[i]}
     for indice, (antes, despues) in enumerate(zip(resultados_antes, resultados)):
         if indice not in modificadas and despues.ruta == "rechazar" and antes.ruta != "rechazar":
+            donde = f", tarea {posicion_de[indice]} de la hoja" if indice in posicion_de else ""
             raise ValueError(
-                f"La modificación hace que otra propuesta del caso ({propuestas[indice]['accion']}) "
-                f"deje de cumplir la política ({despues.politica_id}): {despues.motivo}"
+                f"Con estas decisiones, otra propuesta del caso ({propuestas[indice]['accion']}{donde}) "
+                f"deja de cumplir la política ({despues.politica_id}): {despues.motivo} "
+                "Modificala o rechazala."
             )
 
     return {
@@ -194,7 +219,10 @@ def _aplicar_decisiones(tareas, decisiones, modificaciones=None):
             tarea["resultado_original"] = tarea["resultado"]
             tarea["propuesta"] = propuesta
             tarea["resultado"] = resultado
+        if "comentario" in item:
             tarea["comentario_humano"] = item["comentario"]
+        if item.get("resuelto_por_fuera"):
+            tarea["resuelto_por_fuera"] = True
     return nuevas
 
 
@@ -220,7 +248,7 @@ def revisar_tareas_humanas(estado):
         respuesta = interrupt(datos_revision)
         try:
             cambios = validar_respuesta_humana(respuesta, tareas_humanas)
-            modificaciones = _revalidar_modificaciones(estado, tareas, cambios["decisiones_humanas"])
+            modificaciones = _revalidar_caso(estado, tareas, cambios["decisiones_humanas"])
         except ValueError as error:
             datos_revision = {**datos_revision, "error": str(error)}
             continue
@@ -242,19 +270,40 @@ def _validar_modificacion(item, tarea):
             f"Se pueden modificar: {', '.join(permitidos)}."
         )
 
+    return {"cambios": cambios, "comentario": _validar_comentario(item, "modificar")}
+
+
+def _validar_rechazo(item):
+    """El comentario es opcional, salvo que la persona lo resuelva por fuera del sistema."""
+    por_fuera = item.get("resuelto_por_fuera", False)
+    if not isinstance(por_fuera, bool):
+        raise ValueError("resuelto_por_fuera tiene que ser true o false.")
+    if por_fuera:
+        return {"resuelto_por_fuera": True, "comentario": _validar_comentario(item, "resolverlo por fuera")}
+    comentario = item.get("comentario")
+    if comentario is None:
+        return {}
+    if not isinstance(comentario, str):
+        raise ValueError("El comentario tiene que ser un texto.")
+    return {"comentario": comentario.strip()} if comentario.strip() else {}
+
+
+def _validar_comentario(item, decision):
     comentario = item.get("comentario")
     if not isinstance(comentario, str) or len(comentario.strip()) < LARGO_MIN_COMENTARIO:
         raise ValueError(
-            f"Para modificar hay que explicar el motivo en un comentario de al menos "
+            f"Para {decision} hay que explicar el motivo en un comentario de al menos "
             f"{LARGO_MIN_COMENTARIO} caracteres."
         )
-    return {"cambios": cambios, "comentario": comentario.strip()}
+    return comentario.strip()
 
 
 def validar_respuesta_humana(respuesta, tareas_humanas):
     """Exige {"decisiones": [{"posicion", "decision"}, ...]}, una por tarea.
 
-    "modificar" lleva además "cambios" ({campo: valor nuevo}) y "comentario".
+    "modificar" lleva además "cambios" ({campo: valor nuevo}) y "comentario". "rechazar" puede
+    llevar "resuelto_por_fuera": true (la persona se ocupa fuera del sistema), y entonces el
+    comentario es obligatorio.
     """
     if not isinstance(respuesta, dict):
         raise ValueError("La respuesta humana debe ser un diccionario.")
@@ -287,6 +336,8 @@ def validar_respuesta_humana(respuesta, tareas_humanas):
         validada = {"posicion": posicion, "decision": decision}
         if decision == "modificar":
             validada.update(_validar_modificacion(item, tarea))
+        elif decision == "rechazar":
+            validada.update(_validar_rechazo(item))
         decisiones_validadas.append(validada)
 
     return {"decisiones_humanas": decisiones_validadas}

@@ -102,16 +102,16 @@ def test_escalate_to_human_no_se_puede_modificar(monkeypatch):
 
     _, hojas = revisar(monkeypatch, estado,
                        {"decisiones": [modificar(0, {"motivo": "otro"})]},
-                       {"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]})
+                       {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
 
-    assert hojas[0]["tareas_humanas"][0]["decisiones_posibles"] == ["confirmar_escalamiento"]
+    assert hojas[0]["tareas_humanas"][0]["decisiones_posibles"] == ["rechazar"]
     assert "no corresponde a la ruta" in hojas[1]["error"]
 
 
 def test_el_caso_completo_escalado_no_se_puede_modificar():
     tarea = {"ruta": "escalar", "estado": "pendiente", "motivo": "reintentos_agotados",
              "rechazos_previos": [], "propuestas": [], "resultados": []}
-    assert hitl.decisiones_posibles(tarea) == ["confirmar_escalamiento"]
+    assert hitl.decisiones_posibles(tarea) == ["rechazar"]
 
 
 # --- Modificar una tarea que va a aprobación ---
@@ -153,7 +153,7 @@ def test_un_reembolso_sobre_el_tope_se_puede_corregir_y_queda_aprobable(monkeypa
 
     cambios, hojas = revisar(monkeypatch, estado, {"decisiones": [modificar(0, {"item_ids": [2]})]})
 
-    assert hojas[0]["tareas_humanas"][0]["decisiones_posibles"] == ["confirmar_escalamiento", "modificar"]
+    assert hojas[0]["tareas_humanas"][0]["decisiones_posibles"] == ["rechazar", "modificar"]
     tarea = cambios["tareas_despacho"][0]
     assert tarea["estado"] == "modificada"
     assert tarea["resultado"].ruta == "aprobar"
@@ -244,3 +244,140 @@ def test_una_propuesta_rechazada_en_la_misma_respuesta_no_bloquea_la_modificacio
     assert reembolso["propuesta"]["datos"]["item_ids"] == [2, 3]
     assert reembolso["resultado"].monto_calculado == 700.0
     assert reenvio_rechazado["estado"] == "rechazada"
+
+
+# --- Escalamientos: quien revisa es el último nivel ---
+
+def respuesta(texto):
+    return {"accion": "draft_customer_reply", "datos": {
+        "tipo_reclamo": "faltan_items", "justificacion": JUSTIFICACION, "texto_respuesta": texto}}
+
+
+def test_un_escalamiento_solo_se_rechaza():
+    estado = estado_del_caso(escalamiento())
+    tarea = hitl.obtener_tareas_humanas(estado["tareas_despacho"])[0]
+
+    assert hitl.decisiones_posibles(tarea) == ["rechazar"]
+
+
+def test_un_reembolso_sobre_el_tope_se_rechaza_o_se_modifica():
+    estado = estado_del_caso(reembolso_parcial([1, 2]))
+    tarea = hitl.obtener_tareas_humanas(estado["tareas_despacho"])[0]
+
+    assert tarea["ruta"] == "escalar"
+    assert hitl.decisiones_posibles(tarea) == ["rechazar", "modificar"]
+
+
+def test_rechazar_resuelto_por_fuera_guarda_la_marca_y_el_comentario(monkeypatch):
+    estado = estado_del_caso(escalamiento())
+    comentario = "Llamé al cliente y el reenvío se coordina por fuera."
+
+    cambios, _ = revisar(monkeypatch, estado, {"decisiones": [
+        {"posicion": 0, "decision": "rechazar", "resuelto_por_fuera": True, "comentario": comentario},
+    ]})
+
+    tarea = cambios["tareas_despacho"][0]
+    assert tarea["estado"] == "rechazada"
+    assert tarea["resuelto_por_fuera"] is True
+    assert tarea["comentario_humano"] == comentario
+
+
+def test_resuelto_por_fuera_sin_comentario_vuelve_a_preguntar(monkeypatch):
+    estado = estado_del_caso(escalamiento())
+
+    cambios, hojas = revisar(monkeypatch, estado,
+                             {"decisiones": [{"posicion": 0, "decision": "rechazar", "resuelto_por_fuera": True}]},
+                             {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
+
+    assert "comentario" in hojas[1]["error"]
+    assert "resuelto_por_fuera" not in cambios["tareas_despacho"][0]
+
+
+def test_confirmar_escalamiento_ya_no_existe(monkeypatch):
+    estado = estado_del_caso(escalamiento())
+
+    _, hojas = revisar(monkeypatch, estado,
+                       {"decisiones": [{"posicion": 0, "decision": "confirmar_escalamiento"}]},
+                       {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
+
+    assert len(hojas) == 2
+
+
+def test_el_caso_completo_escalado_se_puede_rechazar(monkeypatch):
+    tarea = {"ruta": "escalar", "estado": "pendiente", "motivo": "reintentos_agotados",
+             "rechazos_previos": [], "propuestas": [], "resultados": []}
+    estado = {"tareas_despacho": [tarea], "propuestas": [], "resultados_validacion": []}
+
+    cambios, _ = revisar(monkeypatch, estado, {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
+
+    assert cambios["tareas_despacho"][0]["estado"] == "rechazada"
+
+
+# --- La respuesta al cliente pasa por la persona si el caso ya pasa ---
+
+def test_la_respuesta_aparece_en_la_hoja_si_hay_algo_para_aprobar(monkeypatch):
+    estado = estado_del_caso(reembolso_parcial([3]), respuesta("Olá! O reembolso do item está em análise."))
+
+    _, hojas = revisar(monkeypatch, estado, {"decisiones": [
+        {"posicion": 0, "decision": "aprobar"}, {"posicion": 1, "decision": "aprobar"},
+    ]})
+
+    hoja = hojas[0]["tareas_humanas"]
+    assert [tarea["propuesta"]["accion"] for tarea in hoja] == ["issue_refund", "draft_customer_reply"]
+    assert hoja[1]["decisiones_posibles"] == ["aprobar", "rechazar", "modificar"]
+    assert hoja[1]["campos_modificables"] == ["texto_respuesta"]
+
+
+def test_una_respuesta_sola_no_pasa_por_la_persona():
+    estado = estado_del_caso(respuesta("Olá! Sentimos muito, estamos verificando o seu pedido."))
+
+    assert hitl.obtener_tareas_humanas(estado["tareas_despacho"]) == []
+
+
+def test_rechazar_un_reembolso_que_la_respuesta_menciona_vuelve_a_preguntar(monkeypatch):
+    estado = estado_del_caso(reembolso_parcial([3]), respuesta("Olá! O reembolso do item está em análise."))
+
+    cambios, hojas = revisar(monkeypatch, estado,
+                             {"decisiones": [{"posicion": 0, "decision": "rechazar"}, {"posicion": 1, "decision": "aprobar"}]},
+                             {"decisiones": [{"posicion": 0, "decision": "rechazar"}, {"posicion": 1, "decision": "rechazar"}]})
+
+    assert "POL-04.D2" in hojas[1]["error"]
+    assert "draft_customer_reply, tarea 1 de la hoja" in hojas[1]["error"]
+    assert [tarea["estado"] for tarea in cambios["tareas_despacho"]] == ["rechazada", "rechazada"]
+
+
+def test_rechazar_el_reembolso_y_corregir_la_respuesta(monkeypatch):
+    estado = estado_del_caso(reembolso_parcial([3]), respuesta("Olá! O reembolso do item está em análise."))
+    texto = "Olá! Sentimos muito. Verificamos o pedido e ele consta como entregue completo."
+
+    cambios, hojas = revisar(monkeypatch, estado, {"decisiones": [
+        {"posicion": 0, "decision": "rechazar"},
+        modificar(1, {"texto_respuesta": texto}, comentario="El pedido llegó completo."),
+    ]})
+
+    assert len(hojas) == 1
+    reembolso, mensaje = cambios["tareas_despacho"]
+    assert reembolso["estado"] == "rechazada"
+    assert mensaje["estado"] == "modificada"
+    assert mensaje["propuesta"]["datos"]["texto_respuesta"] == texto
+
+
+def test_un_mensaje_modificado_pasa_por_la_politica(monkeypatch):
+    estado = estado_del_caso(reembolso_parcial([3]), respuesta("Olá! O reembolso do item está em análise."))
+
+    _, hojas = revisar(monkeypatch, estado,
+                       {"decisiones": [{"posicion": 0, "decision": "aprobar"},
+                                       modificar(1, {"texto_respuesta": "Olá! Devolvemos R$ 300 amanhã."})]},
+                       {"decisiones": [{"posicion": 0, "decision": "aprobar"}, {"posicion": 1, "decision": "aprobar"}]})
+
+    assert "POL-04.D3" in hojas[1]["error"]
+
+
+def test_un_comentario_que_no_es_texto_vuelve_a_preguntar(monkeypatch):
+    estado = estado_del_caso(escalamiento())
+
+    _, hojas = revisar(monkeypatch, estado,
+                       {"decisiones": [{"posicion": 0, "decision": "rechazar", "comentario": 123}]},
+                       {"decisiones": [{"posicion": 0, "decision": "rechazar"}]})
+
+    assert "comentario" in hojas[1]["error"]
