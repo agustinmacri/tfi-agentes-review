@@ -38,7 +38,8 @@ La primera vez, Postgres crea las tablas y carga los CSVs solo (tarda unos segun
 | Schema | Qué tiene |
 |---|---|
 | `olist` | Los datos del dataset, solo lectura. `geolocation` queda afuera porque el agente no la usa. |
-| `app` | Lo que escribe el agente: `cases`, `actions`, `tool_calls`. |
+| `app` | Lo que escribe el agente: `cases` (la cola), `actions` (propuestas y decisiones), `reloj` (fecha simulada), `tool_calls`. |
+| `checkpoints` | Las tablas de LangGraph para pausar y reanudar casos. |
 
 Hay dos usuarios, con las contraseñas que pongas en `.env`:
 
