@@ -227,3 +227,20 @@ def test_la_propuesta_modificada_guarda_los_tipos_validados(monkeypatch):
     cambios, _ = revisar(monkeypatch, estado, {"decisiones": [modificar(0, {"item_ids": ["3"]})]})
 
     assert cambios["tareas_despacho"][0]["propuesta"]["datos"]["item_ids"] == [3]
+
+
+def test_una_propuesta_rechazada_en_la_misma_respuesta_no_bloquea_la_modificacion(monkeypatch):
+    # La persona rechaza el reenvío del ítem 2 y lo pasa al reembolso: R3 no debe contar ese reenvío.
+    estado = estado_del_caso(reembolso_parcial([3]), reenvio([2]))
+
+    cambios, hojas = revisar(monkeypatch, estado, {"decisiones": [
+        modificar(0, {"item_ids": [2, 3]}),
+        {"posicion": 1, "decision": "rechazar"},
+    ]})
+
+    assert len(hojas) == 1
+    reembolso, reenvio_rechazado = cambios["tareas_despacho"]
+    assert reembolso["estado"] == "modificada"
+    assert reembolso["propuesta"]["datos"]["item_ids"] == [2, 3]
+    assert reembolso["resultado"].monto_calculado == 700.0
+    assert reenvio_rechazado["estado"] == "rechazada"

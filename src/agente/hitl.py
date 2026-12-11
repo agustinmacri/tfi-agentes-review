@@ -137,7 +137,17 @@ def _revalidar_modificaciones(estado, tareas, decisiones):
         propuestas[indice] = {"accion": original["accion"], "datos": {**original["datos"], **item["cambios"]}}
         modificadas[indice] = (indice_tarea, item["posicion"])
 
-    resultados = validar_caso(propuestas, estado["contexto_caso"])
+    # Lo que la persona rechaza en esta misma respuesta no se va a ejecutar: no cuenta para la política.
+    rechazadas = {
+        tareas[indices_humanos[item["posicion"]]]["indice"]
+        for item in decisiones
+        if item["decision"] == "rechazar"
+    }
+    vigentes = [indice for indice in range(len(propuestas)) if indice not in rechazadas]
+    resultados = list(resultados_antes)
+    nuevos = validar_caso([propuestas[indice] for indice in vigentes], estado["contexto_caso"])
+    for indice, resultado in zip(vigentes, nuevos):
+        resultados[indice] = resultado
 
     for indice, (_, posicion) in modificadas.items():
         resultado = resultados[indice]
