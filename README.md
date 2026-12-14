@@ -107,11 +107,22 @@ Cubre demora, no recibido, faltantes, daño, producto incorrecto, calidad, contr
 
 **Lo que mostró:** en cinco casos la política deja pasar una propuesta incorrecta, porque no puede verificar cómo el agente leyó el texto del cliente (por ejemplo, reembolsar el ítem que sí llegó o cerrar un reclamo). El benchmark los detecta: la política controla los datos y la evaluación controla la interpretación.
 
-Para correrlo (necesita la base levantada y `GEMINI_API_KEY`):
+**Para reproducirlo:**
+
+1. Tener la base levantada con los datos de Olist (ver [Base de datos](#base-de-datos-postgres-en-docker)) y `GEMINI_API_KEY` en el `.env`.
+
+2. Correr el benchmark con el mismo modelo que usamos y calcular las métricas:
 
 ```bash
 python -m benchmark.run_benchmark
 python -m benchmark.metrics
+```
+
+En PowerShell, el modelo se fija antes: `$env:GEMINI_MODEL="gemini-3.8-flash"`, y después se corren los mismos dos comandos.
+
+3. Comparar con las corridas versionadas en [`benchmark/resultados/`](benchmark/resultados/). Cada corrida tarda unos minutos (26 casos, una o más llamadas a Gemini por caso). Como el modelo no es determinístico, el resultado puede variar en uno o dos casos entre corridas.
+
+El evaluador se puede verificar sin la base ni Gemini: `python -m pytest tests/test_benchmark.py -q`.
 ```
 
 📊 Casos, métricas, las cuatro corridas y las limitaciones: [`benchmark/README.md`](benchmark/README.md). Resultados versionados en [`benchmark/resultados/`](benchmark/resultados/).
