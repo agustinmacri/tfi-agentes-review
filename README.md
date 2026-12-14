@@ -87,6 +87,35 @@ Cómo se usa:
 
 Si Gemini devuelve un error (por ejemplo, la cuota del plan gratuito), el caso queda como fallido y se puede volver a la cola.
 
+## Evaluación
+
+El agente se evalúa con un benchmark de **26 reseñas reales** de Olist, cada una con su respuesta correcta definida de antemano: qué acciones son obligatorias, cuáles están prohibidas, qué ruta debe tomar cada una (registrar, aprobar o escalar) y el monto esperado. Los montos y rutas esperados se calcularon corriendo la política sobre el contexto de cada reseña.
+
+Cubre demora, no recibido, faltantes, daño, producto incorrecto, calidad, contradicciones entre el texto y los datos, pedidos cancelados, reembolsos que superan el tope, datos faltantes, reseñas positivas con puntaje bajo y vendedores con mal historial.
+
+**Resultados (14/12/2026, `gemini-3.8-flash`, dos corridas de los 26 casos):**
+
+| Métrica | Corrida 1 | Corrida 2 |
+|---|---|---|
+| Casos correctos | 24/26 (92,3%) | 25/26 (96,2%) |
+| Aceptados por la política en el primer intento | 96,2% | 96,2% |
+| Latencia mediana por caso | 16,4 s | 17,7 s |
+
+- En 25 de los 26 casos el agente propuso las mismas acciones en las dos corridas.
+- B21 falló solo en la corrida 1, por un error del servidor de Gemini: el agente escaló el caso a una persona, que es el comportamiento seguro.
+- B22 falló en las dos: ante una queja de calidad, el agente cierra el caso con una respuesta al cliente. La política lo permite; el benchmark espera que lo vea una persona. Queda documentado como decisión a revisar.
+
+**Lo que mostró:** en cinco casos la política deja pasar una propuesta incorrecta, porque no puede verificar cómo el agente leyó el texto del cliente (por ejemplo, reembolsar el ítem que sí llegó o cerrar un reclamo). El benchmark los detecta: la política controla los datos y la evaluación controla la interpretación.
+
+Para correrlo (necesita la base levantada y `GEMINI_API_KEY`):
+
+```bash
+python -m benchmark.run_benchmark
+python -m benchmark.metrics
+```
+
+📊 Casos, métricas, las cuatro corridas y las limitaciones: [`benchmark/README.md`](benchmark/README.md). Resultados versionados en [`benchmark/resultados/`](benchmark/resultados/).
+
 ## Estructura
 
 ```
@@ -95,7 +124,7 @@ olist_claims_agent/
 ├── db/init/           # SQL y scripts que Postgres corre al crear la base
 ├── docs/              # propuesta y guías
 ├── notebooks/         # exploración y pruebas
-├── benchmark/         # casos de evaluación y métricas
+├── benchmark/         # 26 casos de evaluación, evaluador, métricas y resultados versionados
 ├── src/
 │   ├── agente/        # el grafo de LangGraph: nodos, Gemini, revisión humana, persistencia
 │   ├── politicas/     # las reglas que deciden cada acción (el código decide, no el LLM)
@@ -135,12 +164,14 @@ source .venv/bin/activate      # en Windows: .venv\Scripts\activate
 
 ### Tests
 
-Necesitan la base levantada (`docker compose up -d`):
+La mayoría necesita la base levantada (`docker compose up -d`):
 
 ```bash
 pip install -r requirements.txt
-python -m unittest discover -s tests -v
+python -m pytest -q
 ```
+
+Los tests del evaluador del benchmark no necesitan la base ni Gemini: `python -m pytest tests/test_benchmark.py -q`
 
 ## Estado
 

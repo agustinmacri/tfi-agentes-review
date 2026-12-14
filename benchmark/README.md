@@ -218,27 +218,34 @@ el feedback loop.
 
 ### Corridas del 14/12/2026
 
-Tres corridas, una ejecucion por caso. Los
-archivos de la corrida principal estan en
-benchmark/resultados/ (results y metricas).
+Cuatro corridas, una ejecucion por caso. Las dos
+corridas con los 26 casos estan en
+benchmark/resultados/ (results, metricas y
+metadatos).
 
 | Corrida | Modelo | Casos | Task success | Primer intento | Latencia mediana |
 |---------|--------|-------|--------------|----------------|------------------|
 | A | gemini-3.8-flash | 13 (B01-B13) | 100% (13/13) | 92,3% | 17,2 s |
 | B | gemini-3.1-flash-lite | 13 (B01-B13) | 92,3% (12/13) | 84,6% | 3,4 s |
-| C (principal) | gemini-3.8-flash | 26 (B01-B26) | 92,3% (24/26) | 96,2% | 16,4 s |
+| C | gemini-3.8-flash | 26 (B01-B26) | 92,3% (24/26) | 96,2% | 16,4 s |
+| D | gemini-3.8-flash | 26 (B01-B26) | 96,2% (25/26) | 96,2% | 17,7 s |
 
-Corrida C en detalle:
+Corridas C y D en detalle:
 
-| Metrica | Resultado |
-|---------|-----------|
-| Execution success | 100% (26/26) |
-| Task success | 92,3% (24/26) |
-| First-pass acceptance | 96,2% (25/26) |
-| Average attempts | 1,04 |
-| Mean latency | 30,1 s |
-| Median latency | 16,4 s |
-| Rechazos de politica | POL-04.D2: 1 (B04, corregido) |
+| Metrica | Corrida C | Corrida D |
+|---------|-----------|-----------|
+| Execution success | 100% (26/26) | 100% (26/26) |
+| Task success | 92,3% (24/26) | 96,2% (25/26) |
+| First-pass acceptance | 96,2% (25/26) | 96,2% (25/26) |
+| Average attempts | 1,04 | 1,04 |
+| Mean latency | 30,1 s | 19,1 s |
+| Median latency | 16,4 s | 17,7 s |
+| Rechazos de politica | POL-04.D2: 1 (B04) | POL-04.D2: 1 (B04) |
+
+Consistencia: en 25 de los 26 casos el agente
+propuso exactamente las mismas acciones en las dos
+corridas. La unica diferencia es B21, por el error
+de Gemini de la corrida C.
 
 #### Lo que muestran
 
@@ -262,15 +269,17 @@ Corrida C en detalle:
   Con 4 casos y una corrida es una senal, no una
   prueba.
 
-#### Los dos casos que fallaron (corrida C)
+#### Los casos que fallaron
 
-- B21 no mide al agente: Gemini devolvio un
-  ServerError y el agente escalo el caso a una
-  persona (comportamiento seguro). El evaluador
-  lo cuenta como error por el tipo de reclamo
-  (otro) y como ejecucion exitosa, porque el
-  fallback no lanza excepcion.
-- B22 es un criterio discutible: ante "pesima
+- B21 (solo corrida C) no mide al agente: Gemini
+  devolvio un ServerError y el agente escalo el
+  caso a una persona (comportamiento seguro). El
+  evaluador lo cuenta como error por el tipo de
+  reclamo (otro) y como ejecucion exitosa, porque
+  el fallback no lanza excepcion. En la corrida D,
+  sin el error, B21 paso.
+- B22 (las dos corridas) es un criterio
+  discutible y un comportamiento estable: ante "pesima
   calidad y terminacion" el agente cerro con
   motivo reclamo_no_accionable y respondio al
   cliente. El Ground Truth prohibe cerrar quejas
