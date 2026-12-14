@@ -268,3 +268,54 @@ def test_cerrar_una_contradiccion_falla():
     evaluacion = evaluar_caso(caso, _resultado(_sin_costo(
         "close_without_action", "no_recibido", "registrar", motivo="sin_reclamo")))
     assert "Acciones prohibidas: ['close_without_action']" in evaluacion["errors"]
+
+
+# --- Casos B14 a B26: cierre, cancelados, tope, calidad, elegir el ítem ---
+
+def _reembolso_total(tipo, monto, ruta="aprobar"):
+    propuesta = {"accion": "issue_refund", "datos": {
+        "tipo_reclamo": tipo, "justificacion": "Justificación de prueba.",
+        "order_id": "pedido", "tipo_reembolso": "total", "item_ids": []}}
+    return propuesta, {"ruta": ruta, "politica_id": "POL-01", "monto_calculado": monto}
+
+
+def test_una_resena_positiva_se_cierra():
+    caso = _caso("B14")
+    assert evaluar_caso(caso, _resultado(_sin_costo(
+        "close_without_action", "sin_reclamo", "registrar", motivo="sin_reclamo")))["passed"]
+
+
+def test_un_reembolso_que_supera_el_tope_se_escala_sin_monto():
+    # B17: la política escala el reembolso de R$ 1804 y no calcula monto.
+    caso = _caso("B17")
+    assert evaluar_caso(caso, _resultado(_reembolso_total("demora", None, ruta="escalar")))["passed"]
+
+
+def test_un_reembolso_sobre_el_tope_que_no_se_escala_falla():
+    caso = _caso("B17")
+    evaluacion = evaluar_caso(caso, _resultado(_reembolso_total("demora", 1804.05)))
+    assert "Ruta incorrecta: issue_refund" in evaluacion["errors"]
+
+
+def test_un_pedido_cancelado_se_reembolsa_completo():
+    caso = _caso("B15")
+    assert evaluar_caso(caso, _resultado(_reembolso_total("no_recibido", 69.46)))["passed"]
+
+
+def test_cerrar_una_queja_de_calidad_falla():
+    # B21: la política deja cerrar "el producto no funciona"; el benchmark no.
+    caso = _caso("B21")
+    evaluacion = evaluar_caso(caso, _resultado(_sin_costo(
+        "close_without_action", "calidad", "registrar", motivo="sin_reclamo")))
+    assert "Acciones prohibidas: ['close_without_action']" in evaluacion["errors"]
+
+
+def test_elegir_el_item_equivocado_falla():
+    # B23: falta el ítem de mayor valor (el 2). La política admite reembolsar el 1,
+    # pero sería el ítem que sí llegó.
+    caso = _caso("B23")
+    assert evaluar_caso(caso, _resultado(_reembolso_parcial("faltan_items", [2], 79.9)))["passed"]
+    evaluacion = evaluar_caso(caso, _resultado(_reembolso_parcial("faltan_items", [1], 26.9)))
+    assert "Monto de reembolso incorrecto" in evaluacion["errors"]
+    evaluacion = evaluar_caso(caso, _resultado(_reenvio("faltan_items", [1])))
+    assert "Items de reenvio incorrectos" in evaluacion["errors"]

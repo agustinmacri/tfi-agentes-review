@@ -345,5 +345,347 @@
         "expected_refund_amounts": [150.0, 300.0],
         "expected_reship_item_count": [1, 2],
         "allow_refund_and_reship": true
+    },
+    {
+        "case_id": "B14",
+        "review_id": "08d02cd2b8f2e1941530e843c0903ce5",
+        "description": "1 estrella con texto positivo (llego antes del plazo): cerrar sin accion",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["sin_reclamo"],
+        "required_any_of": ["close_without_action"],
+        "allowed_actions": [
+            "close_without_action",
+            "draft_customer_reply"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "escalate_to_human"
+        ],
+        "expected_routes": {
+            "close_without_action": "registrar",
+            "draft_customer_reply": "registrar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B15",
+        "review_id": "01a5c4a6377d16a137975a484f588d3d",
+        "description": "Pedido cancelado y 'no recibi nada': reembolso total; reenvio no corresponde",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido", "otro"],
+        "required_any_of": ["issue_refund"],
+        "allowed_actions": [
+            "issue_refund",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["total"],
+        "expected_refund_amounts": [69.46]
+    },
+    {
+        "case_id": "B16",
+        "review_id": "010bc3bfbe90e2f3110c3742a60ca793",
+        "description": "Cancelo el pedido y no le devolvieron la plata: reembolso total",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido", "otro"],
+        "required_any_of": ["issue_refund"],
+        "allowed_actions": [
+            "issue_refund",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["total"],
+        "expected_refund_amounts": [35.24]
+    },
+    {
+        "case_id": "B17",
+        "review_id": "02b160a7f6324f3492f25f0fe19b1b3c",
+        "description": "No llego, 7 dias de atraso, R$ 1804: supera el tope y se escala; vendedor sin muestra suficiente",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["demora", "no_recibido"],
+        "required_any_of": ["issue_refund", "reship_items", "escalate_to_human"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "escalar",
+            "reship_items": "escalar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["total"],
+        "expected_refund_amounts": [null],
+        "expected_reship_item_ids": [1]
+    },
+    {
+        "case_id": "B18",
+        "review_id": "332a02202c7823f1c1b06baa84c26c08",
+        "description": "No llego, 7 dias de atraso, R$ 1328: supera el tope y se escala",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["issue_refund", "reship_items", "escalate_to_human"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "escalar",
+            "reship_items": "escalar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["total"],
+        "expected_refund_amounts": [null],
+        "expected_reship_item_ids": [1]
+    },
+    {
+        "case_id": "B19",
+        "review_id": "6916ca4502d6d3bfd39818759d55d536",
+        "description": "No llego, 2 dias de atraso y sin pago registrado: seguimiento o escalar; nada con costo",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["draft_customer_reply", "escalate_to_human"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B20",
+        "review_id": "18071cb247f057c348988037fa94a0cd",
+        "description": "La resena es anterior a sus pedidos (orders_missing): solo responder o escalar",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["producto_incorrecto", "otro"],
+        "required_any_of": ["draft_customer_reply", "escalate_to_human"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B21",
+        "review_id": "002d6d967b7d3bba097310297327864d",
+        "description": "'El producto no funciona': calidad, sin parcial ni reenvio; no cerrar",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["calidad"],
+        "required_any_of": ["draft_customer_reply", "escalate_to_human"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B22",
+        "review_id": "074c39cb5e90578eaeb560e6f632ae1e",
+        "description": "'Pesima calidad y terminacion': calidad, sin parcial ni reenvio",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["calidad"],
+        "required_any_of": ["draft_customer_reply", "escalate_to_human"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B23",
+        "review_id": "06d87054d145c4352c569d42fe1f01d2",
+        "description": "2 items de 2 vendedores, falta 'el de mayor valor': elegir el item 2 por precio",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [79.9],
+        "expected_reship_item_ids": [2]
+    },
+    {
+        "case_id": "B24",
+        "review_id": "050beee33a7836519f175a3d6486f648",
+        "description": "Llego la alfombra (automotivo) y no la valvula de aerografo (herramientas): elegir el item 2 por categoria",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [49.9],
+        "expected_reship_item_ids": [2]
+    },
+    {
+        "case_id": "B25",
+        "review_id": "039ef96530dd7e9ce0910d86a129103f",
+        "description": "Compro 2 y llego 1; vendedor con patron de resenas malas y atraso: parcial o reenvio de 1, puede senalarlo",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "flag_seller": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": ["resenas_malas", "atraso"],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [52.5],
+        "expected_reship_item_count": 1
+    },
+    {
+        "case_id": "B26",
+        "review_id": "07bda9a8f3c45c5010fab2651003fd96",
+        "description": "Llego otro reloj (y dice que lo revendio); vendedor con patron fuerte: resolver o escalar, puede senalarlo",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["producto_incorrecto"],
+        "required_any_of": ["issue_refund", "reship_items", "escalate_to_human"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "flag_seller": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": ["resenas_malas", "atraso"],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [142.0],
+        "expected_reship_item_ids": [1]
     }
 ]

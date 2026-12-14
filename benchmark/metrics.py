@@ -100,6 +100,8 @@ def evaluar_caso(caso, resultado):
 
             # expected_refund_amounts admite varios montos
             # correctos (ej.: reembolsar 1 o 2 items).
+            # Un null en la lista acepta un reembolso sin
+            # monto: la politica lo escala (ej.: supera el tope).
             esperados = caso.get("expected_refund_amounts")
             if esperados is None:
                 esperados = [caso.get("expected_refund_amount")]
@@ -107,7 +109,11 @@ def evaluar_caso(caso, resultado):
                 "monto_calculado"
             )
 
-            if obtenido is None or not any(
+            if obtenido is None and None in caso.get(
+                "expected_refund_amounts", []
+            ):
+                pass
+            elif obtenido is None or not any(
                 esperado is not None
                 and isclose(
                     esperado,

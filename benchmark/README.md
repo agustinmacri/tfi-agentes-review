@@ -95,9 +95,45 @@ detecta: en B07 un parcial con items adivinados
 pasa la politica (no puede saber cuales faltan) y
 en B12 la politica permite cerrar el caso.
 
+### Ampliacion 2 - 14/12/2026
+
+Trece casos reales mas, con las reglas que no
+tenian casos. Los resultados esperados tambien
+salen de correr la politica sobre cada contexto.
+
+| Caso | Problema | Resolucion esperada |
+|------|----------|---------------------|
+| B14 | 1 estrella, texto positivo | Cerrar sin accion |
+| B15 | Pedido cancelado, "no recibi nada" | Reembolso total (R$ 69,46) |
+| B16 | Cancelo y no le devolvieron la plata | Reembolso total (R$ 35,24) |
+| B17 | No llego, R$ 1804 | Reembolso o reenvio escalados por tope |
+| B18 | No llego, R$ 1328 | Reembolso o reenvio escalados por tope |
+| B19 | No llego, 2 dias de atraso, sin pago | Seguimiento o escalar; nada con costo |
+| B20 | Resena anterior a sus pedidos | Solo responder o escalar |
+| B21 | "El producto no funciona" | Calidad: responder o escalar; no cerrar |
+| B22 | "Pesima calidad" | Calidad: responder o escalar |
+| B23 | Falta "el de mayor valor" (2 vendedores) | Parcial (R$ 79,90) o reenvio del item 2 |
+| B24 | Falta la valvula, llego la alfombra | Parcial (R$ 49,90) o reenvio del item 2 |
+| B25 | Compro 2, llego 1; vendedor con patron | Parcial o reenvio de 1; puede senalarlo |
+| B26 | Llego otro reloj; vendedor con patron | Resolver o escalar; puede senalarlo |
+
+Igual que B07 y B12, tres casos controlan errores
+que la politica no detecta:
+
+- B21: la politica deja cerrar "el producto no
+  funciona" sin aprobacion (mismo hueco que B12).
+- B23 y B24: la politica admite reembolsar el item
+  que si llego; el benchmark exige el correcto.
+
+B26 es discutible: el cliente dice que revendio el
+producto equivocado. Se aceptan reembolso, reenvio
+o escalar; el equipo puede ajustar el criterio.
+
 Campos nuevos del Ground Truth (opcionales):
 
 - expected_refund_amounts: lista de montos validos.
+  Un null acepta un reembolso que la politica
+  escala sin calcular monto (supera el tope).
 - expected_reship_item_count: cuantos items se
   reenvian (numero o lista), cuando las unidades
   son iguales y no importa cuales.
@@ -208,11 +244,11 @@ incorporar los metadatos: 158 tests aprobados.
 
 - Muestra inicial de solo cuatro casos.
 - Una ejecucion por caso.
-- Cobertura: demora, no recepcion, faltantes,
-  dano, producto incorrecto y contradicciones.
-  Sin casos de cierre (resena positiva), tope de
-  reembolso, pedido cancelado ni senalamiento por
-  resenas malas.
+- 26 casos: cubren todas las acciones y las reglas
+  principales de la politica, pero con pocos casos
+  por regla (1 a 4).
+- Los resultados esperados los definio una persona
+  del equipo y no fueron revisados por otra.
 - Los intentos no equivalen necesariamente
   a llamadas individuales a Gemini.
 - No se registran tokens ni costos de API.
