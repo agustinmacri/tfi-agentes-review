@@ -47,3 +47,4 @@ class EstadoAgente(TypedDict):
     # {"posicion", "decision"}; "modificar" suma "cambios" y "comentario"; "rechazar" puede sumar
     # "resuelto_por_fuera" y "comentario".
     decisiones_humanas: NotRequired[list[dict[str, Any]]]
+    revisor: NotRequired[str]

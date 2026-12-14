@@ -16,5 +16,19 @@ services:
       timeout: 5s
       retries: 10
 
+  app:
+    build: .
+    container_name: olist_app
+    env_file: .env
+    environment:
+      # Dentro de la red de docker la base es "db" y escucha en 5432, sin importar el puerto del host.
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+    ports:
+      - "8501:8501"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:
