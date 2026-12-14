@@ -106,3 +106,22 @@ def test_el_caso_completo_escalado_se_guarda_con_su_historial(conexion):
 
     (escalada,) = acciones(conexion)
     assert escalada[:4] == (-1, "escalate", "pending_approval", "G-05")
+
+
+def test_el_caso_guarda_intentos_motivo_de_fin_modelo_y_version_del_prompt(conexion):
+    estado = {**caso(reembolso_parcial([3])), "intentos": 2, "stop_reason": "final",
+              "modelo": "gemini-de-prueba", "version_prompt": "abcd1234"}
+
+    registrar_propuestas(conexion, estado)
+
+    fila = conexion.execute(
+        "SELECT intentos, stop_reason, modelo, version_prompt FROM app.cases WHERE review_id = %s", (RESENA,)
+    ).fetchone()
+    assert fila == (2, "final", "gemini-de-prueba", "abcd1234")
+
+
+def test_sin_modelo_en_el_estado_queda_vacio(conexion):
+    registrar_propuestas(conexion, caso(reembolso_parcial([3])))
+
+    modelo = conexion.execute("SELECT modelo FROM app.cases WHERE review_id = %s", (RESENA,)).fetchone()[0]
+    assert modelo is None

@@ -3,7 +3,7 @@ import httpx2
 from google.genai import errors
 
 from src.agente.estado import EstadoAgente
-from src.agente.gemini import generar_propuestas
+from src.agente.gemini import generar_propuestas, modelo_gemini, version_prompt
 
 
 def analizar_reclamo_con_gemini(
@@ -49,4 +49,5 @@ def analizar_reclamo_con_gemini(
             }
         ]
 
-    return {"propuestas": propuestas}
+    # Para el registro del caso: con qué modelo y qué versión del prompt se decidió.
+    return {"propuestas": propuestas, "modelo": modelo_gemini(), "version_prompt": version_prompt()}
