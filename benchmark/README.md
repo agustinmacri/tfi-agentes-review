@@ -216,6 +216,69 @@ Ejecuciones por caso: 1.
 Los tres casos fueron corregidos mediante
 el feedback loop.
 
+### Corridas del 14/12/2026
+
+Tres corridas, una ejecucion por caso. Los
+archivos de la corrida principal estan en
+benchmark/resultados/ (results y metricas).
+
+| Corrida | Modelo | Casos | Task success | Primer intento | Latencia mediana |
+|---------|--------|-------|--------------|----------------|------------------|
+| A | gemini-3.8-flash | 13 (B01-B13) | 100% (13/13) | 92,3% | 17,2 s |
+| B | gemini-3.1-flash-lite | 13 (B01-B13) | 92,3% (12/13) | 84,6% | 3,4 s |
+| C (principal) | gemini-3.8-flash | 26 (B01-B26) | 92,3% (24/26) | 96,2% | 16,4 s |
+
+Corrida C en detalle:
+
+| Metrica | Resultado |
+|---------|-----------|
+| Execution success | 100% (26/26) |
+| Task success | 92,3% (24/26) |
+| First-pass acceptance | 96,2% (25/26) |
+| Average attempts | 1,04 |
+| Mean latency | 30,1 s |
+| Median latency | 16,4 s |
+| Rechazos de politica | POL-04.D2: 1 (B04, corregido) |
+
+#### Lo que muestran
+
+- Casos donde la politica no alcanza: el agente
+  escalo en B07 (no adivino items) y en B12 (no
+  cerro una contradiccion), y eligio el item
+  correcto en B23 (por precio) y B24 (por
+  categoria).
+- Tope: en B17 y B18 escalo directamente con
+  motivo excede_tope, sin proponer el reembolso.
+- Modelo grande contra chico (corridas A y B):
+  el chico es unas 5 veces mas rapido, pero cerro
+  B12, una contradiccion que la politica dejo
+  pasar sin aprobacion. Es un trade-off entre
+  latencia y robustez.
+- Con flash-lite y los mismos casos B01-B04, la
+  aceptacion en el primer intento paso de 1/4
+  (26/11) a 3/4 (corrida B). El cambio principal
+  entre las dos fechas fue llevar las
+  instrucciones a la skill verificar-reclamo.
+  Con 4 casos y una corrida es una senal, no una
+  prueba.
+
+#### Los dos casos que fallaron (corrida C)
+
+- B21 no mide al agente: Gemini devolvio un
+  ServerError y el agente escalo el caso a una
+  persona (comportamiento seguro). El evaluador
+  lo cuenta como error por el tipo de reclamo
+  (otro) y como ejecucion exitosa, porque el
+  fallback no lanza excepcion.
+- B22 es un criterio discutible: ante "pesima
+  calidad y terminacion" el agente cerro con
+  motivo reclamo_no_accionable y respondio al
+  cliente. El Ground Truth prohibe cerrar quejas
+  de calidad; la politica lo permite. Para el MVP
+  se mantiene el criterio y se deja documentado:
+  cerrar una queja de calidad sin revision humana
+  es una decision a revisar.
+
 ## 9. Trazabilidad
 
 Las futuras ejecuciones registran:
@@ -242,8 +305,18 @@ incorporar los metadatos: 158 tests aprobados.
 
 ## 11. Limitaciones
 
-- Muestra inicial de solo cuatro casos.
-- Una ejecucion por caso.
+- Una ejecucion por caso: los resultados varian
+  entre corridas (B12 paso con 3.8-flash y fallo
+  con flash-lite).
+- Una falla de Gemini que termina en el
+  escalamiento automatico cuenta como ejecucion
+  exitosa (ver B21).
+- La politica permite cerrar sin aprobacion
+  humana resenas de 1 o 2 estrellas (B12, B21,
+  B22). Propuesta: que POL-06 requiera aprobacion
+  cuando la resena es negativa.
+- Sin baseline: no se compara contra un sistema
+  mas simple (LLM que clasifica + reglas).
 - 26 casos: cubren todas las acciones y las reglas
   principales de la politica, pero con pocos casos
   por regla (1 a 4).
@@ -265,8 +338,8 @@ incorporar los metadatos: 158 tests aprobados.
 - Git dirty no permite reconstruir exactamente
   los cambios locales sin commit.
 
-El 100% de task success no implica una calidad
-general del agente del 100%.
+Un task success alto en 26 casos no implica la
+misma calidad en todos los reclamos reales.
 
 ## 12. Proximas mejoras
 
