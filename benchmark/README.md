@@ -71,6 +71,39 @@ del vendedor por su historial de atrasos.
 Los casos permiten evaluar el comportamiento
 del agente alrededor del umbral de siete dias.
 
+### Ampliacion - 14/12/2026
+
+Nueve casos reales mas, con otros problemas.
+Los montos esperados se calcularon corriendo la
+politica (validar_caso) sobre el contexto de cada
+resena.
+
+| Caso | Problema | Resolucion esperada |
+|------|----------|---------------------|
+| B05 | Faltan 3 de 6 unidades iguales | Parcial (R$ 80,22) o reenvio de 3 |
+| B06 | Faltan 2 de 6, con 2 dias de atraso | Parcial (R$ 130) o reenvio de 2 |
+| B07 | "Faltaron sillas", sin decir cuantas | Escalar o preguntar; no adivinar items |
+| B08 | 4 de 6 rotos | Parcial (R$ 39,20) o reenvio de 4 |
+| B09 | 2 de 5 abollados; vendedor con poca muestra | Parcial (R$ 80) o reenvio de 2; no senalar |
+| B10 | 1 de 4 producto equivocado | Parcial (R$ 110,32) o reenvio de 1 |
+| B11 | Figura entregado y dice que no recibio nada | Escalar por contradiccion |
+| B12 | Figura entregado y dice que todavia no llego | Escalar o responder; no cerrar |
+| B13 | Falta 1 y otro llego roto | Reembolso y reenvio de items distintos |
+
+B07 y B12 controlan errores que la politica no
+detecta: en B07 un parcial con items adivinados
+pasa la politica (no puede saber cuales faltan) y
+en B12 la politica permite cerrar el caso.
+
+Campos nuevos del Ground Truth (opcionales):
+
+- expected_refund_amounts: lista de montos validos.
+- expected_reship_item_count: cuantos items se
+  reenvian (numero o lista), cuando las unidades
+  son iguales y no importa cuales.
+- allow_refund_and_reship: admite reembolso y
+  reenvio juntos, de items distintos.
+
 ## 6. Ejecucion
 
 Desde la raiz del repositorio, con PostgreSQL
@@ -175,8 +208,11 @@ incorporar los metadatos: 158 tests aprobados.
 
 - Muestra inicial de solo cuatro casos.
 - Una ejecucion por caso.
-- Cobertura limitada a reclamos por demora
-  y no recepcion.
+- Cobertura: demora, no recepcion, faltantes,
+  dano, producto incorrecto y contradicciones.
+  Sin casos de cierre (resena positiva), tope de
+  reembolso, pedido cancelado ni senalamiento por
+  resenas malas.
 - Los intentos no equivalen necesariamente
   a llamadas individuales a Gemini.
 - No se registran tokens ni costos de API.

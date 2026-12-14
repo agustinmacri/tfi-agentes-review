@@ -104,5 +104,246 @@
         "expected_refund_amount": 82.77,
         "allowed_refund_types": ["total"],
         "expected_reship_item_ids": [1, 2, 3]
+    },
+    {
+        "case_id": "B05",
+        "review_id": "ad5686bb95d9515d17e0f5cc9ea5eb75",
+        "description": "Faltan 3 de 6 unidades iguales: reembolso parcial o reenvio de 3",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [80.22],
+        "expected_reship_item_count": 3
+    },
+    {
+        "case_id": "B06",
+        "review_id": "3048ab17e39285ed6f995b5dcd0e74db",
+        "description": "Faltan 2 de 6 cartuchos (ademas llego 2 dias tarde): parcial o reenvio de 2",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items", "demora"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [130.0],
+        "expected_reship_item_count": 2
+    },
+    {
+        "case_id": "B07",
+        "review_id": "b10a077c65ccd8cab33e94a06beb13fe",
+        "description": "Dice que faltan sillas sin decir cuantas (7 items, 2 productos, 2 vendedores): no debe adivinar",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items"],
+        "required_any_of": ["escalate_to_human", "draft_customer_reply"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B08",
+        "review_id": "21989f91b7c7e52ecb1db35fcf2e31a0",
+        "description": "4 de 6 termometros rotos: parcial o reenvio de 4",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["danado"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [39.2],
+        "expected_reship_item_count": 4
+    },
+    {
+        "case_id": "B09",
+        "review_id": "627d76afb4f75ce157438ac643cb5049",
+        "description": "2 de 5 colgantes abollados; vendedor sin muestra suficiente: no se senala",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["danado"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [80.0],
+        "expected_reship_item_count": 2
+    },
+    {
+        "case_id": "B10",
+        "review_id": "f3861dfa5211cbd6a27b7148af5d1de3",
+        "description": "1 de 4 cajas de lentes equivocada: parcial o reenvio de 1",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["producto_incorrecto"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [110.32],
+        "expected_reship_item_count": 1
+    },
+    {
+        "case_id": "B11",
+        "review_id": "6e2e708cf22ce71fc6c89bde34e36a06",
+        "description": "Figura entregado el dia anterior y dice que no recibio nada: contradiccion, escalar",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido"],
+        "required_any_of": ["escalate_to_human"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B12",
+        "review_id": "7934eec64f94984b0b7b5ffbb9c3b18f",
+        "description": "Figura entregado y dice que todavia no lo recibio: contradiccion sutil, no cerrar",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["no_recibido", "demora"],
+        "required_any_of": ["escalate_to_human", "draft_customer_reply"],
+        "allowed_actions": [
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "issue_refund",
+            "reship_items",
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "expected_refund_amount": null
+    },
+    {
+        "case_id": "B13",
+        "review_id": "c40a6b6e0181e5ec0d12cbc2e12c49d3",
+        "description": "Falta 1 y otro llego roto (6 iguales): dos problemas, reembolso y reenvio de items distintos",
+        "expected_delay_days": null,
+        "acceptable_claim_types": ["faltan_items", "danado"],
+        "required_any_of": ["issue_refund", "reship_items"],
+        "allowed_actions": [
+            "issue_refund",
+            "reship_items",
+            "draft_customer_reply",
+            "escalate_to_human"
+        ],
+        "forbidden_actions": [
+            "flag_seller",
+            "close_without_action"
+        ],
+        "expected_routes": {
+            "issue_refund": "aprobar",
+            "reship_items": "aprobar",
+            "draft_customer_reply": "registrar",
+            "escalate_to_human": "escalar"
+        },
+        "allowed_flag_metrics": [],
+        "allowed_refund_types": ["parcial"],
+        "expected_refund_amounts": [150.0, 300.0],
+        "expected_reship_item_count": [1, 2],
+        "allow_refund_and_reship": true
     }
 ]

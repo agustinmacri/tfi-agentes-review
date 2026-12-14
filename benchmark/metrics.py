@@ -98,36 +98,48 @@ def evaluar_caso(caso, resultado):
                     "Tipo de reembolso incorrecto"
                 )
 
-            esperado = caso.get(
-                "expected_refund_amount"
-            )
+            # expected_refund_amounts admite varios montos
+            # correctos (ej.: reembolsar 1 o 2 items).
+            esperados = caso.get("expected_refund_amounts")
+            if esperados is None:
+                esperados = [caso.get("expected_refund_amount")]
             obtenido = validacion.get(
                 "monto_calculado"
             )
 
-            if (
-                esperado is None
-                or obtenido is None
-                or not isclose(
+            if obtenido is None or not any(
+                esperado is not None
+                and isclose(
                     esperado,
                     obtenido,
                     rel_tol=0,
                     abs_tol=0.01,
                 )
+                for esperado in esperados
             ):
                 errores.append(
                     "Monto de reembolso incorrecto"
                 )
 
         if accion == "reship_items":
-            esperados = sorted(
-                caso.get("expected_reship_item_ids", [])
-            )
             obtenidos = sorted(
                 datos.get("item_ids", [])
             )
 
-            if esperados != obtenidos:
+            # Si las unidades son iguales, no importa cuales
+            # elige el agente, sino cuantas: se usa
+            # expected_reship_item_count (un numero o una lista).
+            if "expected_reship_item_count" in caso:
+                cantidades = caso["expected_reship_item_count"]
+                if not isinstance(cantidades, list):
+                    cantidades = [cantidades]
+                if len(obtenidos) not in cantidades:
+                    errores.append(
+                        "Cantidad de items de reenvio incorrecta"
+                    )
+            elif sorted(
+                caso.get("expected_reship_item_ids", [])
+            ) != obtenidos:
                 errores.append(
                     "Items de reenvio incorrectos"
                 )
@@ -141,10 +153,14 @@ def evaluar_caso(caso, resultado):
                 )
 
     # 7. Verificar incompatibilidades.
-    # En estos cuatro casos el reembolso admisible
-    # es total y el reenvio es del pedido completo.
+    # Por defecto, reembolso y reenvio son excluyentes
+    # (B01-B04: reembolso total o reenvio del pedido).
+    # Con allow_refund_and_reship se admiten juntos, para
+    # items distintos (la politica controla POL-02.R3).
 
-    if {"issue_refund", "reship_items"} <= acciones:
+    if {"issue_refund", "reship_items"} <= acciones and not caso.get(
+        "allow_refund_and_reship", False
+    ):
         errores.append(
             "Reembolso y reenvio incompatibles"
         )
