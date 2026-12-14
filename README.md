@@ -33,7 +33,7 @@ cp .env.example .env      # y cambiar la contraseña
 docker compose up -d
 ```
 
-La primera vez, Postgres crea las tablas y carga los CSVs solo (tarda unos segundos). Queda escuchando en `localhost:5432` (o el puerto que pongas en `POSTGRES_PORT`).
+Levanta la base y la app (ver [La app](#la-app)). La primera vez, Postgres crea las tablas y carga los CSVs solo (unos segundos), y Docker construye la imagen de la app, que tarda **unos minutos** porque instala las dependencias de Python. Si solo querés la base: `docker compose up -d db`. Queda escuchando en `localhost:5432` (o el puerto que pongas en `POSTGRES_PORT`).
 
 | Schema | Qué tiene |
 |---|---|
@@ -46,7 +46,7 @@ Hay dos usuarios, con las contraseñas que pongas en `.env`:
 | Usuario | Para qué | Permisos |
 |---|---|---|
 | `olist` (`POSTGRES_USER`) | Cargar datos y explorar | Dueño de todo |
-| `agent` (`AGENT_DB_USER`) | El agente | `olist`: solo lectura. `app`: leer, insertar y actualizar; **sin** `DELETE`, `DROP` ni `CREATE` |
+| `agent` (`AGENT_DB_USER`) | El agente | `olist`: solo lectura. `app`: leer, insertar y actualizar; **sin** `DELETE`, `DROP` ni `CREATE`. `checkpoints`: crea y usa las tablas de LangGraph (solo en ese esquema) |
 
 El agente se conecta siempre con `agent`: si un bug o el LLM intenta algo raro, la base lo frena.
 
@@ -70,7 +70,7 @@ Una interfaz en Streamlit para operar el agente: la cola de casos, el reclamo, e
 docker compose up -d --build
 ```
 
-y abrir http://localhost:8501. Necesita `GEMINI_API_KEY` en el `.env`.
+y abrir http://localhost:8501. Necesita `GEMINI_API_KEY` en el `.env`. La primera vez tarda unos minutos en construir la imagen; las siguientes, segundos.
 
 **Sin Docker la app** (la base sigue en Docker), desde la raíz del repo y con el entorno de Python activo:
 

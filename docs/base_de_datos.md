@@ -49,7 +49,7 @@ Para probar en local, las contraseñas de ejemplo sirven. El `.env` no se sube a
 docker compose up -d
 ```
 
-La primera vez tarda un poco: baja la imagen y carga los datos (la carga en sí son ~10 segundos). Para ver si está lista:
+Levanta la base y la app. La primera vez tarda **unos minutos**: baja la imagen de Postgres, carga los datos (~10 segundos) y construye la imagen de la app (instala las dependencias de Python). Si solo querés la base, `docker compose up -d db`. Para ver si está lista:
 
 ```bash
 docker ps
@@ -118,7 +118,7 @@ Cambiá la contraseña y el puerto si los modificaste en el `.env`.
 | Usuario | Para qué |
 |---|---|
 | `olist` | Explorar y cargar datos (puede todo) |
-| `agent` | El que usa el agente: lee `olist` y escribe en `app`, sin `DELETE`, `DROP` ni `CREATE` |
+| `agent` | El que usa el agente: lee `olist` y escribe en `app`, sin `DELETE`, `DROP` ni `CREATE`; en `checkpoints` puede crear tablas (las de LangGraph para pausar y reanudar) |
 
 ## Comandos útiles
 
